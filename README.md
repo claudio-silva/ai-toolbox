@@ -10,6 +10,7 @@ Every tool here exists because I needed it in real work. Each one is small, focu
 - **Browser automation.** Give your agent a real browser to test your app end to end or to inspect and debug live pages.
 - **Multi-agent work and cost control.** Delegate to subagents and remote machines, and keep each task on the cheapest model that can handle it.
 - **Prompt engineering.** Building and optimizing prompts and skills for agents and subagents.
+- **Documentation quality.** Write and revise technical documentation with precise terminology, controlled density, and meaning-preserving edits.
 - **Platform know-how.** Tested guides to the parts of agent platforms the official docs leave vague or wrong.
 - **Toolbox management.** Turn your own hand-made skills into versioned tools that install and update like the rest.
 
@@ -105,6 +106,12 @@ Names link to each skill's own page. "All" means Claude Code, Codex, Cursor and 
 | [auto-routing](skills/codex/auto-routing/) | codex | Sends each piece of work to the cheapest suitable worker role; ships nine ready-made roles |
 | [codex-remote](skills/codex/codex-remote/) | codex | Hand bounded tasks to Codex on your SSH servers, with durable job IDs you can check later |
 | [who-am-i](skills/codex/who-am-i/) | codex | Reports the model, effort and thread the agent is really running on, from local evidence |
+
+### Documentation and writing
+
+| Skill | Platforms | What it does for you |
+| --- | --- | --- |
+| [documentation-writing](skills/documentation-writing/) | all | Writes and revises technical documentation with precise terminology, controlled density, and meaning-preserving edits |
 
 ### Prompts and agent building
 

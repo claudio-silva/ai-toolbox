@@ -87,7 +87,7 @@ Names link to each skill's own page. "All" means Claude Code, Codex, Cursor and 
 
 | Skill | Platforms | What it does for you |
 | --- | --- | --- |
-| [save-skill](skills/claude-code/save-skill/) | claude-code | Turns a skill you wrote by hand into a versioned, installable part of your own toolbox |
+| [save-skill](skills/save-skill/) | all | Turns a skill you wrote by hand into a versioned, installable part of your own toolbox |
 
 ### Browser and design
 

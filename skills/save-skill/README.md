@@ -2,7 +2,7 @@
 
 Turn a skill you wrote by hand into a managed, versioned part of your toolbox: it moves the skill into your toolbox repository, commits and pushes it, then reinstalls it through [aitools](https://github.com/claudio-silva/ai-tools) so it updates like everything else.
 
-Invoked only by the user, as `/save-skill`. The frontmatter sets `disable-model-invocation: true`, so the skill stays out of context until you call it.
+Works with Claude Code, Codex, Cursor and Devin. Invoke it as `/save-skill` where slash invocation is available, or ask the agent to save or publish a hand-written skill.
 
 ## What it does
 
@@ -20,7 +20,7 @@ aitools install @gh/claudio-silva/ai-toolbox save-skill
 npx skills add claudio-silva/ai-toolbox --skill save-skill   # alternative
 ```
 
-Claude Code only (`aitools.json` sets `platforms`), because it relies on `disable-model-invocation` frontmatter. See the [repository README](../../../README.md).
+All platforms. The skill uses only portable frontmatter and shell or aitools operations; `/save-skill` remains available in clients with slash invocation. See the [repository README](../../README.md).
 
 ## Contents
 

@@ -47,17 +47,17 @@ The 2.5 model IDs remain selectable so pinned workflows keep working. GPT Image 
 
 ## Build & install
 
-The Apple Silicon binary is shipped at `bin/imagen`. Install it into MCP clients with:
+Binaries for macOS and Linux, on arm64 and amd64, are shipped in `bin/` as `imagen-<os>-<arch>`; `aitools` 0.3.0 and later picks the one for the running system. `bin/imagen` is the Apple silicon build, kept for older `aitools` versions. Install it into MCP clients with:
 
 ```sh
 aitools install imagen
 ```
 
-To rebuild during development:
+To rebuild:
 
 ```sh
-make build      # → bin/imagen (static, current arch)
-make release    # → darwin arm64 + amd64 + lipo universal binary in bin/
+make build      # → bin/imagen-{darwin,linux}-{arm64,amd64} and bin/imagen
+make dev        # → ./imagen-dev for the current system only (not shipped)
 make test vet
 ```
 

@@ -10,10 +10,23 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 # which makes bin/imagen differ on every commit regardless of source changes.
 FLAGS   := -trimpath -buildvcs=false -ldflags="$(LDFLAGS)"
 
-.PHONY: build test vet install release clean
+# Shipped binaries, one per OS and CPU, named the way aitools (0.3.0+) looks
+# them up: bin/<name>-<os>-<arch>. bin/imagen stays an Apple silicon copy for
+# older aitools versions, which only know bin/<name>.
+PLATFORMS := darwin-arm64 darwin-amd64 linux-amd64 linux-arm64
 
-build:
-	CGO_ENABLED=0 go build $(FLAGS) -o bin/$(BINARY) .
+.PHONY: build dev test vet install clean
+
+build: $(PLATFORMS:%=bin/$(BINARY)-%)
+	cp bin/$(BINARY)-darwin-arm64 bin/$(BINARY)
+
+bin/$(BINARY)-%: $(wildcard *.go) go.mod go.sum
+	CGO_ENABLED=0 GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(word 2,$(subst -, ,$*)) \
+		go build $(FLAGS) -o $@ .
+
+# Current OS and CPU only, for quick local iteration (not shipped).
+dev:
+	CGO_ENABLED=0 go build $(FLAGS) -o imagen-dev .
 
 test:
 	go test ./...
@@ -22,19 +35,10 @@ vet:
 	go vet ./...
 
 install: build
-	mkdir -p $(HOME)/bin
-	install -m 755 bin/$(BINARY) $(HOME)/bin/$(BINARY)
+	aitools install imagen
 	@echo
 	@echo "Note: if an imagen MCP server is already running (e.g. spawned by your"
 	@echo "MCP client), restart the client so it picks up the newly installed binary."
 
-release:
-	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64  go build $(FLAGS) -o bin/$(BINARY)-darwin-arm64  .
-	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build $(FLAGS) -o bin/$(BINARY)-darwin-amd64 .
-	lipo -create -output bin/$(BINARY)-darwin-universal bin/$(BINARY)-darwin-arm64 bin/$(BINARY)-darwin-amd64
-	# Uncomment when needed:
-	# CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build $(FLAGS) -o bin/$(BINARY)-linux-amd64   .
-	# CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build $(FLAGS) -o bin/$(BINARY)-windows-amd64.exe .
-
 clean:
-	rm -rf bin
+	rm -f bin/$(BINARY)-* imagen-dev

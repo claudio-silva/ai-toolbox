@@ -16,14 +16,14 @@ Every tool here exists because I needed it in real work. Each one is small, focu
 
 ## Quick start
 
-### Installation with AI-Tools
+### Installation with aitools
 
-This toolbox is designed to work seamlessly with my AI-Tools manager, which manages skills and MCP servers for the most popular agents (Claude Code, Codex, Cursor, and more).
+This toolbox is designed to work seamlessly with my `aitools` manager, which manages skills and MCP servers for the most popular agents (Claude Code, Codex, Cursor, and more).
 
-You only need to install [`aitools`](https://github.com/claudio-silva/ai-tools) (macOS) once; the CLI tool manager will be available thereafter:
+You only need to install [`aitools`](https://github.com/claudio-silva/aitools) (macOS) once; the CLI tool manager will be available thereafter:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/claudio-silva/ai-tools/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/claudio-silva/aitools/main/install.sh | sh
 ```
 
 Then point it at this toolbox and pick what you want:
@@ -126,7 +126,7 @@ Names link to each skill's own page. "All" means Claude Code, Codex, Cursor and 
 
 ## Make it your own
 
-This repository doubles as a template. [`aitools`](https://github.com/claudio-silva/ai-tools) can use any repository laid out this way as a toolbox, so you can fork it, or start your own and use `save-skill` to grow it. The conventions are in [CONTRIBUTING.md](CONTRIBUTING.md), and the file format is specified in [ai-tools/ABOUT.md](https://github.com/claudio-silva/ai-tools/blob/main/ABOUT.md).
+This repository doubles as a template. [`aitools`](https://github.com/claudio-silva/aitools) can use any repository laid out this way as a toolbox, so you can fork it, or start your own and use `save-skill` to grow it. The conventions are in [CONTRIBUTING.md](CONTRIBUTING.md), and the file format is specified in [aitools/ABOUT.md](https://github.com/claudio-silva/aitools/blob/main/ABOUT.md).
 
 ## Contributing
 

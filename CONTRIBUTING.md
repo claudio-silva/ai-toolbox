@@ -34,7 +34,7 @@ Folders are organization only. `platforms` in `aitools.json` is what aitools enf
   }
   ```
 
-  The full format is in [ai-tools/ABOUT.md](https://github.com/claudio-silva/ai-tools/blob/main/ABOUT.md).
+  The full format is in [aitools/ABOUT.md](https://github.com/claudio-silva/aitools/blob/main/ABOUT.md).
 
 ## Files placed outside the skill
 

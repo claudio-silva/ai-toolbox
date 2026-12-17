@@ -1,6 +1,6 @@
 # ai-toolbox
 
-A hand-picked set of skills and MCP servers that make AI coding agents more capable, more economical and more reliable. Works with **Claude Code, Codex, Cursor and Devin**.
+A hand-picked set of skills and MCP servers that make AI coding agents more capable, more economical and more reliable. Works with **Claude Code, Codex, Devin, Antigravity, and Grok Build**.
 
 Every tool here exists because I needed it in real work. Each one is small, focused and installs with a single command.
 
@@ -18,9 +18,9 @@ Every tool here exists because I needed it in real work. Each one is small, focu
 
 ### Installation with aitools
 
-This toolbox is designed to work seamlessly with my `aitools` manager, which manages skills and MCP servers for the most popular agents (Claude Code, Codex, Cursor, and more).
+This toolbox is designed to work seamlessly with my `aitools` manager, which manages skills and MCP servers for the most popular agents (Claude Code, Codex, Devin, Antigravity, and Grok Build).
 
-You only need to install [`aitools`](https://github.com/claudio-silva/aitools) (macOS) once; the CLI tool manager will be available thereafter:
+You only need to install [`aitools`](https://github.com/claudio-silva/aitools) (macOS, Linux, or Windows through WSL2) once; the CLI tool manager will be available thereafter:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/claudio-silva/aitools/main/install.sh | sh
@@ -33,7 +33,7 @@ aitools use @gh/claudio-silva/ai-toolbox     # make this toolbox your default so
 aitools list                                 # browse everything
 aitools install imagen                       # install one tool
 aitools install --all                        # or install everything
-aitools install removebg-cli -p cursor       # install for a single platform
+aitools install removebg-cli -p codex        # install for a single platform
 ```
 
 Day to day: `aitools update` brings installed tools up to date, `aitools installed` shows what you have, and `aitools about <tool>` explains any one of them.
@@ -82,7 +82,7 @@ Details and parameters are in the [imagen README](mcp/imagen/README.md).
 
 ---
 
-Names link to each skill's own page. "All" means Claude Code, Codex, Cursor and Devin.
+Names link to each skill's own page. "All" means Claude Code, Codex, Devin, Antigravity, and Grok Build.
 
 ### Managing your toolbox
 
@@ -121,8 +121,8 @@ Names link to each skill's own page. "All" means Claude Code, Codex, Cursor and 
 | [project-memory](skills/project-memory/) | all | Keeps project memory in the repository as a live, pruned decision tracker instead of private agent memories |
 | [ultracompact-prompt](skills/claude-code/ultracompact-prompt/) | claude-code | Shrinks a rules-style prompt to the fewest words that behave the same, verified with scored A/B runs |
 | [working-with-codex-subagents](skills/codex/working-with-codex-subagents/) | codex | How Codex subagents are discovered, spawned and assigned models, verified rather than guessed |
-| [working-with-cursor-subagents](skills/cursor/working-with-cursor-subagents/) | cursor | The same for Cursor: how the Task tool resolves models for subagents |
-| [cursor-plugin-development](skills/cursor/cursor-plugin-development/) | cursor | Build Cursor plugins (commands, skills, subagents, hooks) with the undocumented gotchas included |
+| [working-with-grok-subagents](skills/grok/working-with-grok-subagents/) | grok | The same for Grok Build (formerly Cursor): where subagents live and which model they run on, in the desktop app and the terminal |
+| [grok-plugin-development](skills/grok/grok-plugin-development/) | grok | Build Grok Build plugins (commands, skills, subagents, hooks) with the undocumented gotchas included |
 
 ## Make it your own
 

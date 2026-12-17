@@ -72,7 +72,7 @@ The binary version defaults to the `2.0.0` baseline and is overridden by an `ima
 | `IMAGEN_MODEL` | `gpt-image-2.6-sunburst` | Default model |
 | `IMAGEN_TIMEOUT` | `10m` | Per-request timeout, as a Go duration (`20m`, `900s`). Your MCP client may impose its own tool-call limit too |
 
-MCP client config (Claude Desktop `claude_desktop_config.json`, Cursor `.cursor/mcp.json`, Windsurf `~/.codeium/windsurf/mcp_config.json`, Devin `~/.config/devin/mcp_config.json`):
+MCP client config (Claude Desktop `claude_desktop_config.json`, Grok Build desktop app `~/.cursor/mcp.json`, Windsurf `~/.codeium/windsurf/mcp_config.json`, Devin `~/.config/devin/mcp_config.json`):
 
 ```json
 {

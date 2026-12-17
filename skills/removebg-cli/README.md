@@ -22,7 +22,7 @@ aitools install @gh/claudio-silva/ai-toolbox removebg-cli
 npx skills add claudio-silva/ai-toolbox --skill removebg-cli   # alternative
 ```
 
-Installs for Cursor, Codex, Claude Code, and Devin. `agents/openai.yaml` is Codex display metadata and is harmless in the other environments. See the [repository README](../../README.md).
+Installs for Claude Code, Codex, Devin, Antigravity, and Grok Build. `agents/openai.yaml` is Codex display metadata and is harmless in the other environments. See the [repository README](../../README.md).
 
 ## Contents
 

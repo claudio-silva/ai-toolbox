@@ -2,7 +2,7 @@
 
 Turn reusable agent instructions into a managed, versioned part of your toolbox: it moves or converts them into a skill, commits and pushes the result, then reinstalls it through [aitools](https://github.com/claudio-silva/aitools) so it updates like everything else.
 
-Works with Claude Code, Codex, Cursor and Devin. Invoke it as `/save-skill` where slash invocation is available, or ask the agent to save, publish, or convert instructions into a skill.
+Works with Claude Code, Codex, Devin, Antigravity, and Grok Build. Invoke it as `/save-skill` where slash invocation is available, or ask the agent to save, publish, or convert instructions into a skill.
 
 ## What it does
 

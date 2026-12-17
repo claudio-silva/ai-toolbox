@@ -23,7 +23,7 @@ aitools install @gh/claudio-silva/ai-toolbox affinity-sdk
 npx skills add claudio-silva/ai-toolbox --skill affinity-sdk   # alternative
 ```
 
-Installs for Cursor, Codex, Claude Code, and Devin. See the [repository README](../../README.md).
+Installs for Claude Code, Codex, Devin, Antigravity, and Grok Build. See the [repository README](../../README.md).
 
 ## Contents
 

@@ -98,7 +98,7 @@ aitools install @gh/claudio-silva/ai-toolbox lite-chrome-automation
 npx skills add claudio-silva/ai-toolbox --skill lite-chrome-automation   # alternative
 ```
 
-Installs for Cursor, Codex, Claude Code, and Devin. See the [repository README](../../README.md).
+Installs for Claude Code, Codex, Devin, Antigravity, and Grok Build. See the [repository README](../../README.md).
 
 ## Limitations
 

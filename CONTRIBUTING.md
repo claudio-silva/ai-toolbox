@@ -5,7 +5,7 @@
 | The skill serves | Directory | `aitools.json` |
 | --- | --- | --- |
 | Every platform | `skills/<name>/` | Only if it needs `exclude`, `files`, or `remove` |
-| One platform | `skills/<platform>/<name>/` (`codex`, `cursor`, `claude-code`, `devin`) | Required: `"platforms": ["<platform>"]` |
+| One platform | `skills/<platform>/<name>/` (`codex`, `claude-code`, `devin`, `agy`, `grok`) | Required: `"platforms": ["<platform>"]` |
 | Some platforms | `skills/<name>/` | Required: `"platforms": [...]` |
 
 Folders are organization only. `platforms` in `aitools.json` is what aitools enforces, so keep the folder and the file in agreement. Don't nest deeper than `skills/<platform>/<name>/`: `npx skills` searches three levels down.
@@ -18,7 +18,7 @@ Folders are organization only. `platforms` in `aitools.json` is what aitools enf
 - **`README.md`** (required, not installed). Write it for the people who will use the tool. This outline is a guideline, not a rule; adapt it to what the tool needs:
   - a summary;
   - what's inside;
-  - how to install it, with the `npx aitools` and `npx skills` commands and the platforms;
+  - how to install it, with the `aitools` and `npx skills` commands and the platforms;
   - the contents, a table of the files.
 
   A larger tool can write its README for its users and move the internals (the contents table, how to build and test, the rules for editing it) to a `DEVELOPING.md`, left out of the install with `exclude` in `aitools.json`.

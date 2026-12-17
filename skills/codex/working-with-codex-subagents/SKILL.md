@@ -123,7 +123,7 @@ Precedence, highest first *(docs, consistent with observed behavior)*:
 | unpinned | omitted | **parent** (or the `[agents]` default, if set) |
 | unpinned | explicit | **the spawn value** |
 
-Note level 3: Codex has a **global default layer** that Cursor lacks. An unpinned agent does not necessarily follow the parent — it follows `default_subagent_model` when that is configured.
+Note level 3: Codex has a **global default layer** that the Grok Build desktop app (formerly Cursor) lacks. An unpinned agent does not necessarily follow the parent — it follows `default_subagent_model` when that is configured.
 
 ### `fork_turns` silently overrides your model choice
 

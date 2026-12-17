@@ -33,10 +33,12 @@ When only a name is given, look for `<name>` in the user-level skills directorie
 | --- | --- |
 | Claude Code | `~/.claude/skills/` |
 | Codex | `${CODEX_HOME:-~/.codex}/skills/` |
-| Cursor | `~/.cursor/skills/` |
 | Devin | `~/.config/devin/skills/` |
+| Antigravity | `~/.gemini/config/skills/` |
+| Grok Build | `${GROK_HOME:-~/.grok}/skills/`, or `~/.cursor/skills/` for the desktop app (formerly Cursor) |
+| Shared by several agents | `~/.agents/skills/` |
 
-Also consider a project-local path when the skill was created for the current project: `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, or `.devin/skills/`. If several directories match, or none does, ask the user which skill to save.
+Also consider a project-local path when the skill was created for the current project: `.claude/skills/`, `.agents/skills/`, `.grok/skills/`, `.cursor/skills/`, or `.devin/skills/`. If several directories match, or none does, ask the user which skill to save.
 
 #### `AGENTS.md` section
 
@@ -90,9 +92,9 @@ Validate the result:
 
 Read the placement rules from the repository's `CONTRIBUTING.md`: which directory a skill goes in depends on how many platforms it serves, and whether `aitools.json` is required. Follow that file, not memory.
 
-Platforms are `claude-code`, `cursor`, `codex`, `devin`. Never nest deeper than `skills/<platform>/<name>/`.
+Platforms are `claude-code`, `codex`, `devin`, `agy` (Antigravity), and `grok` (Grok Build, formerly Cursor). Never nest deeper than `skills/<platform>/<name>/`.
 
-Treat a skill as limited to one or some platforms when it depends on client-specific behavior: a frontmatter field whose semantics matter, client-specific subagent spawning, agent `.toml` roles, `.cursor/agents`, or install locations and commands only that client provides. When in doubt, ask the user rather than guessing wide.
+Treat a skill as limited to one or some platforms when it depends on client-specific behavior: a frontmatter field whose semantics matter, client-specific subagent spawning, agent `.toml` roles, `.cursor/agents` or `.grok/agents` files, or install locations and commands only that client provides. When in doubt, ask the user rather than guessing wide.
 
 ### 6. Copy and document
 

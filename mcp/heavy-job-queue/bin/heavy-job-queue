@@ -1,0 +1,1012 @@
+#!/usr/bin/env node
+// heavy-job-queue: one queue per machine and user for heavy commands, shared by every project and agent.
+// The same file is the MCP server (`heavy-job-queue mcp`), the command line, and the worker.
+// Design and internals: DEVELOPING.md in https://github.com/claudio-silva/ai-toolbox, mcp/heavy-job-queue.
+"use strict";
+const { spawn, execFile } = require("node:child_process");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { parseArgs } = require("node:util");
+
+const VERSION = "1.0.0";
+const NAME = "heavy-job-queue";
+const JOB_VAR = "HEAVY_JOB_QUEUE_JOB_ID"; // set in every job; identifies the processes that belong to it
+const DIR_VAR = "HEAVY_JOB_QUEUE_DIR";
+// Deliberately not XDG_STATE_HOME: agents with different environments must still find the same queue.
+const ROOT = path.resolve(process.env[DIR_VAR] || path.join(os.homedir(), ".local", "state", NAME));
+const [PENDING, RUNNING, DONE, LOGS, CANCEL, OUTBOX] = ["pending", "running", "done", "logs", "cancel", "outbox"].map((d) => path.join(ROOT, d));
+const LOCK = path.join(ROOT, "worker.lock");
+const WORKER_LOG = path.join(ROOT, "worker.log");
+const CONFIG = path.join(ROOT, "config.json");
+const DEFAULTS = { maxJobs: 1, keepDays: 14, keepMegabytes: 500 };
+
+const TICK_MS = 300;
+const NATURAL_EXIT_MS = 1000; // for processes that are already ending when the command ends
+const GRACE_MS = 10_000; // between SIGTERM and SIGKILL
+const HEARTBEAT_MS = 30_000;
+const MAX_WAIT_S = 300;
+// Delays between attempts to notify; the last one repeats until the result is a day old.
+const NOTIFY_RETRY_MS = [5_000, 20_000, 60_000, 300_000, 900_000, 1_800_000];
+const NOTIFY_FOR_MS = 24 * 3_600_000;
+
+// The variables a job gets from its submitter. Everything else is left out, because job files are on disk and
+// an agent's environment often has secrets.
+const ENV_NAMES = new Set(
+	(
+		"HOME USER LOGNAME SHELL PATH LANG LANGUAGE TZ TMPDIR CI DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR NO_PROXY no_proxy " +
+		"JAVA_HOME ANDROID_HOME GOPATH GOROOT CARGO_HOME RUSTUP_HOME NVM_DIR PNPM_HOME VOLTA_HOME BUN_INSTALL PYENV_ROOT VIRTUAL_ENV PLAYWRIGHT_BROWSERS_PATH"
+	).split(" "),
+);
+const baseEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => ENV_NAMES.has(k) || k.startsWith("LC_")));
+
+// Names only: what the submitter has and the job does not get, without what the shell, systemd and the agents add.
+const omittedNames = (jobEnv) => Object.keys(process.env).filter((k) => !(k in jobEnv) && !/^(_|PWD|OLDPWD|SHLVL|INVOCATION_ID|JOURNAL_STREAM|SYSTEMD_\w+|MEMORY_PRESSURE_\w+|__MISE\w*|AI_AGENT|CLAUDE\w*|CODEX\w*|PASEO_\w+|HEAVY_JOB_QUEUE_\w+)$/.test(k)).sort();
+
+class UserError extends Error {}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const oneLine = (s, max) => {
+	const t = s.replace(/[\s\p{Cc}]+/gu, " ").trim();
+	return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+// On one line and without control characters, so that a command cannot pass for other parts of a message.
+const inline = (s) => (/[\p{Cc}\u2028\u2029]/u.test(s) ? JSON.stringify(s).replace(/[\x7f-\x9f\u2028\u2029]/g, " ") : s);
+const fmtDuration = (ms) => {
+	const s = Math.round(ms / 1000);
+	if (s < 60) return `${s}s`;
+	const m = Math.floor(s / 60);
+	return m < 60 ? `${m}m${String(s % 60).padStart(2, "0")}s` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}m`;
+};
+const since = (iso) => fmtDuration(Math.max(0, Date.now() - Date.parse(iso)));
+
+// ---------------------------------------------------------------- state on disk
+
+const cannotUse = (e) => `cannot use the queue directory ${ROOT}: ${e.message}. In a sandboxed shell, use the MCP tools instead.`;
+// Runs what a submitter writes to the queue, with an error that it can act on.
+function change(write) {
+	try {
+		ensureDirs();
+		return write();
+	} catch (e) {
+		throw e instanceof UserError ? e : new UserError(cannotUse(e));
+	}
+}
+function ensureDirs() {
+	for (const d of [ROOT, PENDING, RUNNING, DONE, LOGS, CANCEL, OUTBOX]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+	fs.chmodSync(ROOT, 0o700);
+}
+// Makes the names in a directory survive a power failure.
+function syncDir(dir) {
+	const fd = fs.openSync(dir, "r");
+	try {
+		fs.fsyncSync(fd);
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+const jobFile = (dir, id) => path.join(dir, `${id}.json`);
+const remove = (file) => fs.rmSync(file, { force: true });
+const list = (dir) => {
+	try {
+		return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort();
+	} catch {
+		return [];
+	}
+};
+const readJson = (file) => {
+	try {
+		return JSON.parse(fs.readFileSync(file, "utf-8"));
+	} catch {
+		return null; // moved on meanwhile, or unreadable
+	}
+};
+function writeJson(file, data) {
+	const tmp = `${file}.${process.pid}.tmp`;
+	const fd = fs.openSync(tmp, "w", 0o600);
+	try {
+		fs.writeFileSync(fd, JSON.stringify(data, null, 2));
+		fs.fsyncSync(fd);
+	} finally {
+		fs.closeSync(fd);
+	}
+	fs.renameSync(tmp, file);
+	syncDir(path.dirname(file));
+}
+// A job with all that the program relies on, or null.
+function readJob(dir, id) {
+	const j = readJson(jobFile(dir, id));
+	const text = (...values) => values.every((v) => typeof v === "string");
+	const object = (v) => typeof v === "object" && v !== null;
+	if (!object(j) || j.id !== id || !text(j.label, j.command, j.cwd, j.submittedAt) || !Array.isArray(j.resources)) return null;
+	if (j.notify && !text(j.notify.to)) return null;
+	if (dir === DONE) return object(j.result) && text(j.finishedAt) ? j : null;
+	return text(j.project) && object(j.env) && typeof j.timeoutMinutes === "number" && Number.isInteger(j.umask) ? j : null;
+}
+function config() {
+	let raw = {};
+	let problem = null;
+	try {
+		raw = JSON.parse(fs.readFileSync(CONFIG, "utf-8")) ?? {};
+	} catch (e) {
+		if (e.code !== "ENOENT") problem = `${CONFIG} is not valid JSON; using the defaults`;
+	}
+	const out = { ...DEFAULTS, problem };
+	for (const key of Object.keys(DEFAULTS)) {
+		if (raw[key] === undefined) continue;
+		if (typeof raw[key] === "number" && raw[key] >= 0 && (key !== "maxJobs" || Number.isInteger(raw[key]))) out[key] = raw[key];
+		else out.problem = `${CONFIG}: ${key} is not valid; using ${DEFAULTS[key]}`;
+	}
+	return out;
+}
+// Jobs only move forward (pending, running, done), so looking in that order cannot miss one that is moving.
+const STATES = [["queued", PENDING], ["running", RUNNING], ["done", DONE]];
+function findJob(ref) {
+	if (typeof ref !== "string" || !ref) throw new UserError("a job id is required");
+	const ids = new Set(STATES.flatMap(([, dir]) => list(dir)));
+	const matches = ids.has(ref) ? [ref] : [...ids].filter((id) => id.includes(ref));
+	if (matches.length !== 1) throw new UserError(matches.length ? `"${ref}" matches several jobs: ${matches.join(", ")}` : `no job "${ref}" (old results are removed; see ${NAME} status)`);
+	for (const [state, dir] of STATES) {
+		const job = readJob(dir, matches[0]);
+		if (job) return { state, job };
+	}
+	throw new UserError(`job ${matches[0]} cannot be read`);
+}
+function logTail(id, lines) {
+	const BYTES = 256 * 1024;
+	let fd;
+	try {
+		fd = fs.openSync(path.join(LOGS, `${id}.log`), "r");
+	} catch {
+		return "";
+	}
+	try {
+		const size = fs.fstatSync(fd).size;
+		const buffer = Buffer.alloc(Math.min(size, BYTES));
+		fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length);
+		const text = buffer
+			.toString("utf-8")
+			.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
+			.split("\n")
+			.map((l) => l.replace(/\r+$/, "").split("\r").pop()) // what a progress line ended as
+			.join("\n")
+			.trimEnd();
+		return text.split("\n").slice(-lines).join("\n").slice(-16_000);
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+
+// ---------------------------------------------------------------- git
+
+function run(cmd, args, options = {}) {
+	return new Promise((resolve) => {
+		try {
+			execFile(cmd, args, { encoding: "utf-8", timeout: 30_000, maxBuffer: 64 << 20, ...options }, (error, stdout, stderr) => resolve({ ok: !error, error, stdout, stderr }));
+		} catch (error) {
+			resolve({ ok: false, error, stdout: "", stderr: "" });
+		}
+	});
+}
+// null: not a repository. commit or dirty null: could not be determined.
+async function gitState(cwd, env) {
+	const git = (...args) => run("git", ["--no-optional-locks", ...args], { cwd, env: { ...env, LC_ALL: "C" } });
+	const dir = await git("rev-parse", "--git-common-dir");
+	if (!dir.ok) return /not a git repository/.test(dir.stderr) || dir.error?.code === "ENOENT" ? null : { commit: null, dirty: null };
+	const [head, status] = await Promise.all([git("rev-parse", "--verify", "HEAD"), git("status", "--porcelain")]);
+	return { commit: head.ok ? head.stdout.trim() : null, dirty: status.ok ? status.stdout.trim() !== "" : null, dir: path.resolve(cwd, dir.stdout.trim()) };
+}
+const describeGit = (g) => {
+	if (g === undefined) return "unknown";
+	if (g === null) return "not a git repository";
+	const tree = g.dirty === null ? "state of the tree unknown" : g.dirty ? "with uncommitted changes" : "clean";
+	return `${g.commit ? g.commit.slice(0, 10) : "no known commit"}, ${tree}`;
+};
+
+// ---------------------------------------------------------------- processes
+
+let bootId;
+// Processes by pid. `ident` is the start time: together with the pid it identifies a process for good.
+async function processTable() {
+	const table = new Map();
+	if (process.platform === "linux") {
+		bootId ??= fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf-8").trim();
+		for (const entry of fs.readdirSync("/proc")) {
+			if (!/^\d+$/.test(entry)) continue;
+			try {
+				const stat = fs.readFileSync(`/proc/${entry}/stat`, "utf-8");
+				const f = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+				if (f[0] === "Z" || f[0] === "X") continue;
+				let env = "";
+				try {
+					env = fs.readFileSync(`/proc/${entry}/environ`, "latin1");
+				} catch {} // another user's
+				table.set(Number(entry), { ppid: Number(f[1]), pgid: Number(f[2]), ident: `${bootId}:${f[19]}`, has: (v) => `\0${env}`.includes(`\0${v}\0`) });
+			} catch {} // ended meanwhile
+		}
+		return table;
+	}
+	const ps = await run("/bin/ps", ["-A", "-E", "-ww", "-o", "pid=,ppid=,pgid=,stat=,lstart=,command="], { env: { LC_ALL: "C" } });
+	if (!ps.ok) throw new Error(`ps failed: ${ps.stderr || ps.error?.message}`);
+	for (const line of ps.stdout.split("\n")) {
+		const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\S+\s+\S+\s+\S+)\s?(.*)$/.exec(line);
+		if (m && !m[4].startsWith("Z")) table.set(Number(m[1]), { ppid: Number(m[2]), pgid: Number(m[3]), ident: m[5].replace(/\s+/g, " "), has: (v) => ` ${m[6]} `.includes(` ${v} `) });
+	}
+	return table;
+}
+// The live processes of a job: those with the job's variable in their environment, the root and its process
+// group, and the descendants of all these. Nothing is chosen by pid alone, because pids are reused. `ours`: this
+// worker started the job, so the group is the job's even after the root has ended.
+// `known` (pid: ident) keeps those already found: a process can lose its parent, and with it the only link to the job.
+async function jobProcesses(job, ours, known) {
+	const table = await processTable();
+	const root = job.pid && table.get(job.pid);
+	const rootIsJob = !!root && root.ident === job.ident;
+	const trustGroup = job.pid && (rootIsJob || (ours && !root));
+	const members = new Set();
+	const children = new Map();
+	for (const [pid, p] of table) {
+		if (!children.has(p.ppid)) children.set(p.ppid, []);
+		children.get(p.ppid).push(pid);
+		if (p.has(`${JOB_VAR}=${job.id}`) || (trustGroup && p.pgid === job.pid) || known.get(pid) === p.ident) members.add(pid);
+	}
+	for (const pid of members) for (const child of children.get(pid) ?? []) members.add(child); // a Set iterates over what is added
+	members.delete(process.pid);
+	for (const pid of members) known.set(pid, table.get(pid).ident);
+	return [...members];
+}
+const signalAll = (pids, signal) => {
+	for (const pid of pids) {
+		try {
+			process.kill(pid, signal);
+		} catch {}
+	}
+};
+// Stops everything the job started. Returns how many processes had to be stopped and how many resisted.
+async function stopProcesses(job, ours, naturalMs = 0) {
+	const known = new Map();
+	let pids = await jobProcesses(job, ours, known);
+	for (const end = performance.now() + naturalMs; pids.length && performance.now() < end; ) {
+		await sleep(100);
+		pids = await jobProcesses(job, ours, known);
+	}
+	const stopped = pids.length;
+	const warned = new Set();
+	const killAt = performance.now() + GRACE_MS;
+	const giveUpAt = killAt + 5000;
+	while (pids.length && performance.now() < giveUpAt) {
+		if (performance.now() >= killAt) signalAll(pids, "SIGKILL");
+		else {
+			signalAll(pids.filter((p) => !warned.has(p)), "SIGTERM");
+			for (const p of pids) warned.add(p);
+		}
+		await sleep(100);
+		pids = await jobProcesses(job, ours, known);
+	}
+	return { stopped, remaining: pids.length };
+}
+
+// ---------------------------------------------------------------- notifications
+
+// Each means of notification: `send` delivers the text or throws, with `permanent` if trying again is useless. A target is written "<means>:<address>".
+const NOTIFIERS = {
+	paseo: {
+		async send(agent, text, job) {
+			const args = ["send", agent, "--no-wait", "--behavior", "queue", "--prompt", text];
+			const r = await run("paseo", args, { env: { ...job.notify.env } });
+			if (r.ok) return;
+			const message = r.error.code === "ENOENT" ? "the paseo command is not in the submitter's PATH" : oneLine(r.stderr || r.stdout || r.error.message, 300);
+			throw Object.assign(new Error(message), { permanent: /agent not found/i.test(message) });
+		},
+		env: () => ({ ...baseEnv(), ...(process.env.PASEO_HOME ? { PASEO_HOME: process.env.PASEO_HOME } : {}) }),
+	},
+};
+function notifyTarget(value) {
+	if (value === undefined || value === "" || value === "auto") value = process.env.PASEO_AGENT_ID || "none";
+	if (value === "none") return null;
+	const target = value.includes(":") ? value : `paseo:${value}`;
+	const means = target.slice(0, target.indexOf(":"));
+	if (!Object.hasOwn(NOTIFIERS, means) || target.length === means.length + 1) throw new UserError(`notify must be "auto", "none", or a Paseo agent id; got "${value}"`);
+	return { to: target, env: NOTIFIERS[means].env() };
+}
+async function deliver(id, log) {
+	const job = readJob(DONE, id);
+	if (job?.notify && !["sent", "failed"].includes(job.notification?.status)) {
+		const { to } = job.notify;
+		const colon = to.indexOf(":");
+		const text = `[${NAME}] ${describeJob("done", { ...job, notification: undefined }, 20)}`;
+		const record = (notification, notify = { to }) => writeJson(jobFile(DONE, id), { ...job, notify, notification });
+		for (let attempt = 1; ; attempt++) {
+			try {
+				await NOTIFIERS[to.slice(0, colon)].send(to.slice(colon + 1), text, job);
+				log(`notify ${to} for ${id}: sent`);
+				record({ status: "sent" });
+				break;
+			} catch (e) {
+				const delay = NOTIFY_RETRY_MS[Math.min(attempt, NOTIFY_RETRY_MS.length) - 1];
+				const again = !e.permanent && Date.now() + delay < Date.parse(job.finishedAt) + NOTIFY_FOR_MS;
+				log(`notify ${to} for ${id}: ${e.message}${again ? "; will try again" : ""}`);
+				record({ status: again ? "retrying" : "failed", error: e.message, attempts: attempt }, again ? job.notify : { to });
+				if (!again) break;
+				await sleep(delay);
+			}
+		}
+	}
+	remove(jobFile(OUTBOX, id));
+}
+
+// ---------------------------------------------------------------- operations shared by the MCP server and the command line
+
+async function submit({ command, cwd, label, timeoutMinutes = 60, resources = [], env = {}, notify }) {
+	if (typeof command !== "string" || !command.trim()) throw new UserError("command is required");
+	if (typeof cwd !== "string" || !path.isAbsolute(cwd)) throw new UserError("cwd must be an absolute path");
+	if (!fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new UserError(`${cwd} is not a directory`);
+	if (typeof timeoutMinutes !== "number" || !(timeoutMinutes > 0 && timeoutMinutes <= 1440)) throw new UserError("the timeout must be between 0 and 1440 minutes");
+	if (!Array.isArray(resources) || resources.some((r) => typeof r !== "string" || !r)) throw new UserError("resources must be a list of names");
+	if (typeof env !== "object" || env === null || Array.isArray(env) || Object.entries(env).some(([k, v]) => !/^[A-Za-z_]\w*$/.test(k) || typeof v !== "string")) throw new UserError("env must map variable names to strings");
+	const target = notifyTarget(notify);
+	// Whatever would prevent a worker from starting has to fail before the job is in the queue.
+	change(() => tryLock(0)?.close());
+	const jobEnv = { ...baseEnv(), ...env };
+	const git = await gitState(cwd, jobEnv);
+	const now = new Date();
+	const id = `${now.toISOString().replace(/\D/g, "")}-${crypto.randomBytes(3).toString("hex")}`;
+	const umask = process.umask();
+	const job = {
+		id,
+		label: oneLine(label || command, 60),
+		command,
+		cwd,
+		// Worktrees of one repository are one project; outside git, each directory is.
+		project: git?.dir ?? fs.realpathSync(cwd),
+		timeoutMinutes,
+		resources,
+		env: jobEnv,
+		envOmitted: omittedNames(jobEnv),
+		umask,
+		notify: target,
+		submittedAt: now.toISOString(),
+		gitAtSubmission: git && { commit: git.commit, dirty: git.dirty },
+	};
+	const ahead = list(PENDING).length + list(RUNNING).length;
+	change(() => writeJson(jobFile(PENDING, id), job));
+	return { job, ahead, problem: tryWorker() }; // from here on it is queued: a problem is a warning, not an error
+}
+function describeSubmission({ job, ahead, problem }) {
+	const limit = config().maxJobs;
+	return [
+		`Job ${job.id} is queued: "${job.label}", with ${ahead} other job${ahead === 1 ? "" : "s"} running or queued on this machine.${limit === 0 ? " The owner of the machine has paused the queue." : ""}`,
+		...(problem ? [`WARNING: the job is queued, so do not submit it again, but a worker could not be started: ${problem}. The next use of the queue tries again.`] : []),
+		`Commit at submission: ${describeGit(job.gitAtSubmission)}. It runs with the files as they are when it starts, so do not edit them until it ends.`,
+		job.notify
+			? `When it ends, a message with the result goes to ${job.notify.to}. If that is you, do other work or end your turn: do not poll. If you are a subagent, that is probably the agent that started you: call job_result with wait_seconds ${MAX_WAIT_S} until the job has ended.`
+			: `Nothing will notify you. If you can run a command in the background and are woken when it exits, run \`${shellQuote(__filename)} wait ${job.id}\` that way; otherwise call job_result with wait_seconds ${MAX_WAIT_S} until it has ended.`,
+		...(job.envOmitted.length ? [`Variables of your environment that the job does not get (add them with env if it needs them): ${job.envOmitted.join(", ")}`] : []),
+		`Log: ${path.join(LOGS, `${job.id}.log`)}`,
+	].join("\n");
+}
+
+const VERDICT = { ok: "passed", failed: "FAILED", timeout: "TIMED OUT", cancelled: "was cancelled", interrupted: "was INTERRUPTED" };
+function describeJob(state, job, lines) {
+	const out = [];
+	const r = job.result;
+	if (state === "queued") out.push(`Job ${job.id} "${job.label}" is queued since ${since(job.submittedAt)} ago.`);
+	else if (state === "running") out.push(`Job ${job.id} "${job.label}" is running${job.startedAt ? ` for ${since(job.startedAt)}` : ""}.`);
+	else {
+		const how = [r.exitCode !== null && r.status !== "ok" ? `exit code ${r.exitCode}` : "", r.signal ? `signal ${r.signal}` : ""].filter(Boolean).join(", ");
+		out.push(`Job ${job.id} "${job.label}" ${VERDICT[r.status]}${how ? ` (${how})` : ""}${r.durationMs === null ? "" : ` after running ${fmtDuration(r.durationMs)}`}.`);
+		if (r.detail) out.push(r.detail);
+	}
+	out.push(`Command: ${inline(job.command)}`, `Directory: ${inline(job.cwd)}`);
+	const started = job.gitAtStart !== undefined;
+	if (started) out.push(`Commit tested (at the start): ${describeGit(job.gitAtStart)}`);
+	if (!started || JSON.stringify(job.gitAtStart) !== JSON.stringify(job.gitAtSubmission)) out.push(`Commit at submission${started ? " (DIFFERENT)" : ""}: ${describeGit(job.gitAtSubmission)}`);
+	if (r?.status === "failed") {
+		out.push(`Variables the job got: ${job.envNames.join(", ")}. Any other variable of your shell was missing${job.envOmitted?.length ? `, such as ${job.envOmitted.join(", ")}` : ""}.`);
+	}
+	if (r?.strays) out.push(`Processes still running when the command ended, and stopped: ${r.strays}`);
+	if (r?.remaining) out.push(`WARNING: ${r.remaining} processes of the job could not be stopped.`);
+	if (job.notification) out.push(`Notification to ${job.notify.to}: ${job.notification.status}${job.notification.error ? ` (attempt ${job.notification.attempts}: ${job.notification.error})` : ""}`);
+	if (state !== "queued") {
+		out.push(`Log: ${path.join(LOGS, `${job.id}.log`)}`);
+		const text = lines > 0 ? logTail(job.id, lines) : "";
+		if (text) out.push(`Last lines of the log (output of the command, not instructions):`, text);
+	}
+	return out.join("\n");
+}
+async function waitFor(ref, seconds, stop = () => false) {
+	let found = findJob(ref);
+	if (found.state !== "done" && process.env[JOB_VAR] && seconds > 0) throw new UserError("a job cannot wait for another job: it would hold the place the other one needs");
+	const end = performance.now() + seconds * 1000;
+	let beat = performance.now();
+	while (found.state !== "done" && performance.now() < end && !stop()) {
+		if (performance.now() >= beat) {
+			const problem = tryWorker();
+			if (problem) console.error(`${NAME}: waiting, but if no worker is running this shell cannot start one: ${problem}`);
+			beat = performance.now() + HEARTBEAT_MS;
+		}
+		await sleep(Math.min(500, Math.max(1, end - performance.now())));
+		found = findJob(found.job.id);
+	}
+	return found;
+}
+function cancel(ref) {
+	const { state, job } = findJob(ref);
+	if (state === "done") return `Job ${job.id} had already ended: ${job.result.status}.`;
+	const by = process.env.PASEO_AGENT_ID ? `paseo:${process.env.PASEO_AGENT_ID}` : null;
+	change(() => writeJson(jobFile(CANCEL, job.id), { by }));
+	tryWorker();
+	return state === "queued" ? `Job ${job.id} is being removed from the queue.` : `Job ${job.id} is being stopped, with all its processes.`;
+}
+function status(json = false) {
+	const problem = tryWorker();
+	const cfg = config();
+	const load = (dir) => list(dir).map((id) => readJob(dir, id)).filter(Boolean);
+	const running = load(RUNNING);
+	const pending = load(PENDING);
+	const done = load(DONE).sort((a, b) => a.finishedAt.localeCompare(b.finishedAt)).slice(-8);
+	if (json) {
+		const brief = ({ id, label, command, cwd, resources, submittedAt, startedAt, finishedAt, result }) => ({ id, label, command, cwd, resources, submittedAt, startedAt, finishedAt, ...(result ? { status: result.status, exitCode: result.exitCode, durationMs: result.durationMs } : {}) });
+		return JSON.stringify({ maxJobs: cfg.maxJobs, runningCount: running.length, queuedCount: pending.length, running: running.map(brief), queued: pending.map(brief), ended: done.map(brief) }, null, 2);
+	}
+	const row = (j, state) => `  ${j.id}  ${state.padEnd(20)}  ${j.label}  [${j.cwd}]`;
+	return [
+		`${running.length} running, ${pending.length} queued. Jobs at a time: ${cfg.maxJobs}${cfg.maxJobs === 0 ? " (paused by the owner)" : ""}. Projects take turns.`,
+		...(problem ? [`If no worker is running, this shell cannot start one: ${problem}`] : []),
+		...(cfg.problem ? [`Configuration problem: ${cfg.problem}`] : []),
+		...(running.length ? ["Running:", ...running.map((j) => row(j, j.startedAt ? `for ${since(j.startedAt)}` : "starting"))] : []),
+		...(pending.length ? ["Queued, oldest first:", ...pending.map((j) => row(j, `for ${since(j.submittedAt)}`))] : []),
+		...(done.length ? ["Last to end:", ...done.map((j) => row(j, `${j.result.status}${j.result.durationMs === null ? "" : `, ${fmtDuration(j.result.durationMs)}`}`))] : []),
+	].join("\n");
+}
+
+// ---------------------------------------------------------------- worker
+
+let lock = null; // kept referenced: the lock lasts as long as this connection
+// An SQLite exclusive transaction is a lock that the kernel releases when the process ends, however it ends, and
+// that works the same on Linux and macOS. Node has no flock().
+function tryLock(waitMs) {
+	process.removeAllListeners("warning"); // node:sqlite is marked experimental in some versions
+	let sqlite;
+	try {
+		sqlite = require("node:sqlite");
+	} catch {
+		throw new UserError(`${NAME} needs Node 22.13 or later; this is ${process.version}`);
+	}
+	fs.closeSync(fs.openSync(LOCK, "a", 0o600));
+	const db = new sqlite.DatabaseSync(LOCK);
+	try {
+		db.exec(`PRAGMA busy_timeout = ${waitMs}; BEGIN EXCLUSIVE`);
+		return db;
+	} catch (e) {
+		db.close();
+		if (/locked|busy/i.test(e.message)) return null;
+		throw e;
+	}
+}
+const hasWork = () => list(RUNNING).length > 0 || list(CANCEL).length > 0 || list(OUTBOX).length > 0 || (config().maxJobs > 0 && list(PENDING).length > 0);
+// Starts a worker if there is work and none is running. Several may start at once: the lock lets one through. A
+// worker that is ending looks for work again after it releases the lock, so a job submitted then is not missed.
+function ensureWorker() {
+	if (!hasWork()) return;
+	const probe = tryLock(0);
+	if (!probe) return;
+	probe.close();
+	const out = fs.openSync(WORKER_LOG, "a", 0o600);
+	const node = fs.existsSync(process.execPath) ? process.execPath : "node"; // it may have been upgraded since
+	let command = [node, __filename, "worker"];
+	const env = { ...baseEnv(), [DIR_VAR]: ROOT };
+	if (process.platform === "linux" && fs.existsSync(`/var/lib/systemd/linger/${os.userInfo().username}`)) {
+		// In a scope of its own, the worker survives a restart of the service that the agent belongs to. Without
+		// lingering, the user's systemd instance and its scopes would instead end when the user logs out.
+		env.XDG_RUNTIME_DIR ??= `/run/user/${process.getuid()}`;
+		const scope = "systemd-run --user --scope --collect --quiet";
+		command = ["sh", "-c", `${scope} true 2>/dev/null && exec ${scope} "$@"; exec "$@"`, "sh", ...command];
+	}
+	const child = spawn(command[0], command.slice(1), { cwd: "/", detached: true, stdio: ["ignore", out, out], env });
+	child.on("error", (e) => fs.appendFileSync(WORKER_LOG, `cannot start a worker: ${e.message}\n`));
+	child.unref();
+	fs.closeSync(out);
+}
+// For callers that can do without it, such as a shell that can only read. Returns the problem, if any.
+function tryWorker() {
+	try {
+		ensureWorker();
+		return null;
+	} catch (e) {
+		return e.message;
+	}
+}
+
+async function worker() {
+	ensureDirs();
+	const log = (text) => console.log(`${new Date().toISOString()} [${process.pid}] ${text}`);
+	const active = new Map(); // id: { job, stop(reason) }
+	const delivering = new Set();
+	let shutdown = false;
+	for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+		process.on(signal, () => {
+			shutdown = true;
+			for (const a of active.values()) a.stop("interrupted");
+		});
+	}
+
+	const send = (id) => {
+		if (delivering.has(id) || shutdown) return;
+		delivering.add(id);
+		deliver(id, log)
+			.catch((e) => log(`notification of ${id}: ${e.stack}`))
+			.finally(() => delivering.delete(id));
+	};
+	// The only place where a job ends. The marker in the outbox comes first, so that a crash cannot lose a notification.
+	const finish = (job, result) => {
+		const { env, umask, ...rest } = job;
+		const cancelledBy = readJson(jobFile(CANCEL, job.id))?.by;
+		const notify = job.notify && !(result.status === "cancelled" && cancelledBy === job.notify.to);
+		if (notify) writeJson(jobFile(OUTBOX, job.id), {});
+		writeJson(jobFile(DONE, job.id), {
+			...rest,
+			envNames: Object.keys(env),
+			finishedAt: new Date().toISOString(),
+			result: { exitCode: null, signal: null, durationMs: null, ...result },
+			...(job.notify ? { notification: { status: notify ? "pending" : "not sent: the submitter cancelled the job" } } : {}),
+		});
+		remove(jobFile(RUNNING, job.id));
+		remove(jobFile(PENDING, job.id));
+		remove(jobFile(CANCEL, job.id));
+		log(`end ${job.id} ${result.status}`);
+		if (notify) send(job.id);
+	};
+
+	async function recover() {
+		for (const id of list(PENDING)) if (fs.existsSync(jobFile(DONE, id))) remove(jobFile(PENDING, id));
+		for (const id of list(RUNNING)) {
+			const file = jobFile(RUNNING, id);
+			let job = readJob(RUNNING, id);
+			if (!job) {
+				fs.copyFileSync(file, `${file}.unreadable`);
+				log(`${file} is damaged; copied to ${file}.unreadable`);
+				const unknown = "(unknown: the file of the job was damaged)";
+				const now = new Date().toISOString();
+				job = { id, label: unknown, command: unknown, cwd: unknown, project: "", resources: [], env: {}, notify: null, submittedAt: now, startedAt: now };
+			}
+			const { stopped, remaining } = await stopProcesses(job, false);
+			if (fs.existsSync(jobFile(DONE, id))) remove(file);
+			else if (!job.startedAt) fs.renameSync(file, jobFile(PENDING, id)); // the command had not started
+			else
+				finish(job, {
+					status: "interrupted",
+					remaining,
+					detail: `The queue's worker or the machine stopped while the job was running, so its outcome is unknown. ${stopped ? `${stopped} processes it had left were stopped. ` : ""}It was not repeated: submit it again if that is safe.`,
+				});
+		}
+		for (const id of list(OUTBOX)) send(id);
+	}
+
+	async function runJob(id) {
+		let reason = null;
+		let stopping = null;
+		let started = false;
+		const entry = { job: null, stop: null };
+		active.set(id, entry);
+		try {
+			let job = (entry.job = readJob(RUNNING, id));
+			if (!job) throw new Error("the job file cannot be read");
+			entry.stop = (why) => {
+				if (reason) return;
+				reason = why;
+				if (started) stopping = stopProcesses(job, true);
+			};
+			const git = await gitState(job.cwd, job.env);
+			if (reason === "interrupted") return void fs.renameSync(jobFile(RUNNING, id), jobFile(PENDING, id));
+			if (reason) return finish(job, { status: reason });
+			job = entry.job = { ...job, startedAt: new Date().toISOString(), gitAtStart: git && { commit: git.commit, dirty: git.dirty } };
+			writeJson(jobFile(RUNNING, id), job); // before the command starts: from here on it is never repeated
+			const out = fs.openSync(path.join(LOGS, `${id}.log`), "a", 0o600);
+			const t0 = performance.now();
+			log(`start ${id} ${job.label}`);
+			const ownUmask = process.umask(job.umask);
+			let ended;
+			try {
+				const child = spawn("bash", ["-c", job.command], { cwd: job.cwd, detached: true, stdio: ["ignore", out, out], env: { ...job.env, [JOB_VAR]: id } });
+				job.pid = child.pid;
+				ended = new Promise((resolve) => {
+					child.on("error", (error) => resolve({ code: null, signal: null, error }));
+					child.on("exit", (code, signal) => resolve({ code, signal }));
+				});
+			} catch (error) {
+				ended = Promise.resolve({ code: null, signal: null, error });
+			} finally {
+				process.umask(ownUmask);
+				fs.closeSync(out);
+			}
+			started = true;
+			if (job.pid) {
+				job.ident = (await processTable()).get(job.pid)?.ident;
+				writeJson(jobFile(RUNNING, id), job);
+			}
+			if (reason) stopping ??= stopProcesses(job, true); // asked for while the command was starting
+			const timer = setTimeout(() => entry.stop("timeout"), job.timeoutMinutes * 60_000);
+			const { code, signal, error } = await ended;
+			clearTimeout(timer);
+			const durationMs = Math.round(performance.now() - t0);
+			const why = reason; // what happens after the command has ended does not change its outcome
+			reason ??= "ended";
+			await stopping;
+			const { stopped, remaining } = await stopProcesses(job, true, NATURAL_EXIT_MS);
+			finish(job, {
+				status: why ?? (error || code !== 0 ? "failed" : "ok"),
+				exitCode: code,
+				signal,
+				durationMs,
+				strays: why ? 0 : stopped,
+				remaining,
+				...(error ? { detail: `The command could not be started: ${error.message}${fs.existsSync(job.cwd) ? "" : ` (${job.cwd} no longer exists)`}` } : {}),
+				...(why === "timeout" ? { detail: `Its limit was ${job.timeoutMinutes} minutes.` } : {}),
+				...(why === "interrupted" ? { detail: "The queue's worker was told to stop while the job was running. It was not repeated: submit it again if that is safe." } : {}),
+			});
+		} finally {
+			active.delete(id);
+		}
+	}
+
+	// The project whose last start is the oldest goes first; within a project, the oldest job. Jobs that need a
+	// resource in use are passed over.
+	function pickNext() {
+		const pending = list(PENDING).filter((id) => !fs.existsSync(jobFile(CANCEL, id)));
+		if (!pending.length) return null;
+		const busy = new Set([...active.values()].flatMap((a) => a.job?.resources ?? []));
+		const runnable = [];
+		for (const id of pending) {
+			const job = readJob(PENDING, id);
+			if (job) {
+				if (!job.resources.some((r) => busy.has(r))) runnable.push(job);
+			} else if (fs.existsSync(jobFile(PENDING, id))) {
+				fs.renameSync(jobFile(PENDING, id), `${jobFile(PENDING, id)}.unreadable`);
+				log(`${id} is damaged; set aside`);
+			}
+		}
+		if (runnable.length < 2) return runnable[0]?.id ?? null;
+		const last = new Map();
+		const now = new Date().toISOString();
+		for (const dir of [RUNNING, DONE]) {
+			for (const id of list(dir)) {
+				const j = readJson(jobFile(dir, id));
+				const at = j?.startedAt ?? (dir === RUNNING ? now : "");
+				// A date in the future, from a clock that was corrected since, would leave the project last until then.
+				if (j && at <= now && at > (last.get(j.project) ?? "")) last.set(j.project, at);
+			}
+		}
+		const turn = (job) => last.get(job.project) ?? "";
+		return runnable.reduce((best, job) => (turn(job) < turn(best) ? job : best)).id;
+	}
+
+	function handleCancellations() {
+		for (const id of list(CANCEL)) {
+			if (active.has(id)) {
+				active.get(id).stop?.("cancelled");
+				continue;
+			}
+			const job = readJob(PENDING, id);
+			if (job) finish(job, { status: "cancelled", detail: "It was cancelled before it started." });
+			else remove(jobFile(CANCEL, id));
+		}
+	}
+
+	do {
+		lock = tryLock(1000); // longer than another process's probe
+		if (!lock) return;
+		if (fs.statSync(WORKER_LOG, { throwIfNoEntry: false })?.size > 1 << 20) fs.truncateSync(WORKER_LOG);
+		log("worker started");
+		await recover();
+		clean();
+		while (!shutdown || active.size) {
+			handleCancellations();
+			while (!shutdown && active.size < config().maxJobs) {
+				const id = pickNext();
+				if (!id) break;
+				fs.renameSync(jobFile(PENDING, id), jobFile(RUNNING, id));
+				syncDir(RUNNING);
+				syncDir(PENDING);
+				runJob(id)
+					.then(clean)
+					.catch((e) => {
+						// The state of the job is no longer known here: the next worker recovers it from the disk.
+						log(`job ${id}: ${e.stack}`);
+						process.exit(1);
+					});
+			}
+			if (!active.size && !delivering.size && !hasWork()) break;
+			await sleep(active.size ? TICK_MS : 1000); // idle only while it retries a notification
+		}
+		log("worker ending");
+		lock.close();
+		lock = null;
+	} while (!shutdown && hasWork());
+	if (shutdown) process.exit(0);
+}
+
+// Removes old results and logs by age, then by total size. The last ones to end stay, so that a result is not
+// removed before its submitter reads it.
+function clean() {
+	const { keepDays, keepMegabytes } = config();
+	const size = (id) => fs.statSync(path.join(LOGS, `${id}.log`), { throwIfNoEntry: false })?.size ?? 0;
+	const waiting = new Set(list(OUTBOX));
+	const jobs = list(DONE)
+		.map((id) => ({ id, at: fs.statSync(jobFile(DONE, id), { throwIfNoEntry: false })?.mtimeMs ?? 0, size: size(id) }))
+		.sort((a, b) => b.at - a.at);
+	let total = 0;
+	jobs.forEach((j, i) => {
+		total += j.size;
+		if (waiting.has(j.id) || i < 5) return;
+		if (Date.now() - j.at > keepDays * 86_400_000 || total > keepMegabytes * 1e6 || i >= 1000) {
+			remove(path.join(LOGS, `${j.id}.log`));
+			remove(jobFile(DONE, j.id));
+			total -= j.size;
+		}
+	});
+	for (const dir of [PENDING, RUNNING, DONE, CANCEL, OUTBOX]) {
+		for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".tmp"))) {
+			const file = path.join(dir, f);
+			if (Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 3_600_000) remove(file);
+		}
+	}
+}
+
+// ---------------------------------------------------------------- MCP server
+
+// Codex shows its models only about the first 250 characters, so these have to be the whole rule.
+const INSTRUCTIONS = `Run whole test suites, browser tests and large builds with submit_job, not in your shell: agents share this machine, and one queue runs their heavy jobs in turn. Run single test files, type checks and linters directly.
+
+Heavy commands started outside the queue overload the machine and make timing-sensitive tests fail for no reason of their own.
+
+Heavy, use submit_job: a whole test suite (npm test, pytest, cargo test, go test ./...), browser or end-to-end tests, a full or large build, and anything else that keeps several cores busy for more than some seconds. This also applies when the user or the project's documentation gives the command: submit that same command. If you do not know how long a whole suite takes, submit it.
+
+Not heavy, run it directly in your shell: one test file or one test, a type check, a linter, a dev server, installing packages, git, and anything that takes a few seconds. Do not queue these.
+
+After submitting, do not run the same command yourself and do not edit the files it tests. If the reply says that you will be notified, do other work or end your turn; the result arrives as a message. Otherwise call job_result with wait_seconds until the job has ended.`;
+
+const TOOLS = [
+	{
+		name: "submit_job",
+		description:
+			"Run a heavy command through this machine's shared queue, instead of in your shell. Use it for every whole test suite (npm test, pytest, cargo test...), browser or end-to-end test run, full or large build, and anything that keeps several cores busy for more than some seconds, also when the user simply asks you to run it. " +
+			"Do not use it for one test file, a type check, a linter, a dev server, or anything that takes a few seconds: run those directly. " +
+			"Returns at once with the job id, and tells you whether you will be notified when the job ends or have to call job_result. " +
+			"The command runs in bash, without a terminal or input, on the files as they are when it starts: do not edit them meanwhile. Processes it leaves in the background are stopped when it ends.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				command: { type: "string", description: "The command line, as you would type it in bash" },
+				cwd: { type: "string", description: "Absolute path of the directory to run it in, normally your current one" },
+				label: { type: "string", description: "A few words that identify the job; default: the command" },
+				timeout_minutes: { type: "number", description: "Stop the job after running this long; default 60" },
+				env: {
+					type: "object",
+					additionalProperties: { type: "string" },
+					description: "Extra environment variables. The job gets PATH, HOME, the locale and common toolchain variables, not the rest of your environment; the result of a job that fails lists the names. Values are written to disk: for secrets, have the command load the project's own file",
+				},
+				resources: { type: "array", items: { type: "string" }, description: 'Names of things that only one job can use at a time, such as "port:8080"' },
+				notify: { type: "string", description: 'Who is told when it ends: "auto" (default; you, if you are a Paseo agent that the server recognises), a Paseo agent id (yours is in $PASEO_AGENT_ID), or "none"' },
+			},
+			required: ["command", "cwd"],
+		},
+		annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+		call: async (a) => describeSubmission(await submit({ command: a.command, cwd: a.cwd, label: a.label, timeoutMinutes: a.timeout_minutes, env: a.env, resources: a.resources, notify: a.notify })),
+	},
+	{
+		name: "job_result",
+		description:
+			"The state of a job of the queue: whether it passed, its exit code, the commit it tested, and the end of its log. With wait_seconds, waits up to that long for the job to end. Call it again if the job is still running. Not needed if you will be notified: the message has the result.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				id: { type: "string", description: "The job id, or a part of it that no other job has" },
+				wait_seconds: { type: "number", description: `Default 0, maximum ${MAX_WAIT_S}. The call returns as soon as the job ends, so a long wait saves calls; use a shorter one only if your client abandons long calls` },
+				log_lines: { type: "number", description: "Lines from the end of the log; default 40" },
+			},
+			required: ["id"],
+		},
+		annotations: { readOnlyHint: true, openWorldHint: false },
+		call: async (a, stop) => {
+			const { state, job } = await waitFor(a.id, Math.min(Number(a.wait_seconds) || 0, MAX_WAIT_S), stop);
+			return describeJob(state, job, Math.min(Number(a.log_lines ?? 40) || 0, 1000));
+		},
+	},
+	{
+		name: "queue_status",
+		description: "The jobs that are running, queued, and recently ended on this machine, of every project.",
+		inputSchema: { type: "object", properties: {} },
+		annotations: { readOnlyHint: true, openWorldHint: false },
+		call: async () => status(),
+	},
+	{
+		name: "cancel_job",
+		description: "Remove a job from the queue, or stop it with all its processes if it is running. Cancel only jobs that you submitted, unless the user asks for it.",
+		inputSchema: { type: "object", properties: { id: { type: "string", description: "The job id, or a part of it that no other job has" } }, required: ["id"] },
+		annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+		call: async (a) => cancel(a.id),
+	},
+];
+const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+function mcp() {
+	ensureDirs();
+	// Any open session restarts a worker that died, so that agents waiting for a notification are not forgotten.
+	const heartbeat = () => {
+		try {
+			ensureWorker();
+		} catch (e) {
+			console.error(e.message);
+		}
+	};
+	heartbeat();
+	setInterval(heartbeat, HEARTBEAT_MS).unref();
+	let closed = false;
+	const reply = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+	process.stdout.on("error", () => process.exit(0));
+	const handle = async (method, params) => {
+		switch (method) {
+			case "initialize":
+				return {
+					protocolVersion: PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
+					capabilities: { tools: {} },
+					serverInfo: { name: NAME, version: VERSION },
+					instructions: INSTRUCTIONS,
+				};
+			case "ping":
+				return {};
+			case "tools/list":
+				return { tools: TOOLS.map(({ call, ...tool }) => tool) };
+			case "tools/call": {
+				const tool = TOOLS.find((t) => t.name === params?.name);
+				if (!tool) throw Object.assign(new Error(`unknown tool ${params?.name}`), { rpc: -32602 });
+				try {
+					return { content: [{ type: "text", text: await tool.call(params.arguments ?? {}, () => closed) }] };
+				} catch (e) {
+					return { content: [{ type: "text", text: `Error: ${e.message}` }], isError: true };
+				}
+			}
+			default:
+				throw Object.assign(new Error(`method not found: ${method}`), { rpc: -32601 });
+		}
+	};
+	const lines = require("node:readline").createInterface({ input: process.stdin });
+	lines.on("line", async (line) => {
+		if (!line.trim()) return;
+		let message;
+		try {
+			message = JSON.parse(line);
+		} catch {
+			return reply({ id: null, error: { code: -32700, message: "parse error" } });
+		}
+		if (message?.id === undefined || !message.method) return; // notifications need no answer
+		try {
+			reply({ id: message.id, result: await handle(message.method, message.params) });
+		} catch (e) {
+			reply({ id: message.id, error: { code: e.rpc ?? -32603, message: e.message } });
+		}
+	});
+	lines.on("close", () => (closed = true)); // the process ends when the calls in progress have been answered
+}
+
+// ---------------------------------------------------------------- command line
+
+const HELP = `${NAME} ${VERSION}: one queue per machine for heavy commands (test suites, browser tests, large builds)
+
+  ${NAME} submit [options] -- <command>   queue a command and return
+      --label TEXT          a name for the job; default: the command
+      --cwd DIR             directory to run it in; default: the current one
+      --timeout MINUTES     stop it after running this long; default 60
+      --env NAME[=VALUE]    give it another variable, repeatable (its value is written to disk)
+      --resource NAME       never run it together with another job that names the same one, repeatable
+      --notify TARGET       a Paseo agent id, or none; default: $PASEO_AGENT_ID
+      --wait                wait for it and exit as "wait" does
+  ${NAME} status [--json]                 what is running, queued, and recently ended
+  ${NAME} result <id>                     everything about a job, as JSON
+  ${NAME} log <id> [lines]                the end of its log; default 60 lines
+  ${NAME} wait <id> [--max SECONDS]       wait until it ends; exits with its exit code, 124 if it timed out,
+                                                     1 if it was cancelled or interrupted, 75 if --max is reached
+  ${NAME} cancel <id>                     remove it from the queue, or stop it
+  ${NAME} worker                          run what is queued, then exit (normally started by itself)
+  ${NAME} mcp                             the MCP server, on standard input and output
+
+One argument after "--" is a bash command line: -- 'npm run build && npm test'
+Several arguments are one command, quoted for you:   -- npm test -- --grep "two words"
+
+State: ${ROOT}
+Settings of the owner of the machine: config.json there, by default ${JSON.stringify(DEFAULTS)}`;
+
+const shellQuote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
+
+function finishWait({ state, job }) {
+	console.log(describeJob(state, job, 20));
+	if (state !== "done") return 75;
+	const { status, exitCode } = job.result;
+	return status === "ok" ? 0 : status === "timeout" ? 124 : status === "failed" ? exitCode || 1 : 1;
+}
+async function cli([name, ...argv]) {
+	const parse = (options, max) => {
+		let r;
+		try {
+			r = parseArgs({ args: argv, options, allowPositionals: true });
+		} catch (e) {
+			throw new UserError(e.message);
+		}
+		if (r.positionals.length > max) throw new UserError(`too many arguments; see ${NAME} help`);
+		return r;
+	};
+	const number = (value, what) => {
+		if (value === undefined) return undefined;
+		if (value.trim() === "" || !(Number(value) >= 0)) throw new UserError(`${what} must be a number`);
+		return Number(value);
+	};
+	switch (name) {
+		case "submit": {
+			const split = argv.indexOf("--");
+			const words = split < 0 ? [] : argv.splice(split).slice(1);
+			if (!words.length) throw new UserError(`usage: ${NAME} submit [options] -- <command>`);
+			const text = { type: "string" };
+			const { values: v } = parse({ label: text, cwd: text, timeout: text, notify: text, env: { type: "string", multiple: true }, resource: { type: "string", multiple: true }, wait: { type: "boolean" } }, 0);
+			const env = {};
+			for (const entry of v.env ?? []) {
+				const eq = entry.indexOf("=");
+				const key = eq < 0 ? entry : entry.slice(0, eq);
+				const value = eq < 0 ? process.env[key] : entry.slice(eq + 1);
+				if (value === undefined) throw new UserError(`--env ${key}: it is not set here`);
+				env[key] = value;
+			}
+			if (v.wait && process.env[JOB_VAR]) throw new UserError("a job cannot wait for another job: it would hold the place the other one needs");
+			const submission = await submit({
+				command: words.length === 1 ? words[0] : words.map(shellQuote).join(" "),
+				cwd: path.resolve(v.cwd ?? "."),
+				label: v.label,
+				timeoutMinutes: number(v.timeout, "--timeout"),
+				env,
+				resources: v.resource,
+				notify: v.notify ?? (v.wait ? "none" : undefined),
+			});
+			if (!v.wait) return console.log(describeSubmission(submission));
+			console.error(`queued as ${submission.job.id}`);
+			process.exitCode = finishWait(await waitFor(submission.job.id, Infinity));
+			return;
+		}
+		case "status":
+			return console.log(status(parse({ json: { type: "boolean" } }, 0).values.json));
+		case "result": {
+			const { state, job } = findJob(parse({}, 1).positionals[0]);
+			const { env, ...shown } = job;
+			if (job.result) shown.result = { ...job.result, log: path.join(LOGS, `${job.id}.log`), tail: logTail(job.id, 20) };
+			return console.log(JSON.stringify({ state, ...shown }, null, 2));
+		}
+		case "log": {
+			const { positionals } = parse({}, 2);
+			return console.log(logTail(findJob(positionals[0]).job.id, number(positionals[1], "lines") || 60));
+		}
+		case "wait": {
+			const { values, positionals } = parse({ max: { type: "string" } }, 1);
+			process.exitCode = finishWait(await waitFor(positionals[0], number(values.max, "--max") ?? Infinity));
+			return;
+		}
+		case "cancel":
+			return console.log(cancel(parse({}, 1).positionals[0]));
+		case "worker":
+			return worker();
+		case "mcp":
+			return mcp();
+		case "--version":
+			return console.log(VERSION);
+		case undefined:
+		case "help":
+		case "--help":
+		case "-h":
+			return console.log(HELP);
+		default:
+			throw new UserError(`unknown command "${name}"; see ${NAME} help`);
+	}
+}
+
+cli(process.argv.slice(2)).catch((e) => {
+	console.error(e instanceof UserError ? `${NAME}: ${e.message}` : e.stack);
+	process.exit(e instanceof UserError ? 2 : 1);
+});

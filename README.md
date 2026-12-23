@@ -9,6 +9,7 @@ Every tool here exists because I needed it in real work. Each one is small, focu
 - **Creative and media work.** Generate and edit images, remove backgrounds and drive design apps, all from the conversation.
 - **Browser automation.** Give your agent a real browser to test your app end to end or to inspect and debug live pages.
 - **Multi-agent work and cost control.** Delegate to subagents and remote machines, and keep each task on the cheapest model that can handle it.
+- **Shared machines.** Let several agents work on one machine without their test suites and builds getting in each other's way.
 - **Prompt engineering.** Building and optimizing prompts and skills for agents and subagents.
 - **Documentation quality.** Write and revise technical documentation with precise terminology, controlled density, and meaning-preserving edits.
 - **Platform know-how.** Tested guides to the parts of agent platforms the official docs leave vague or wrong.
@@ -75,6 +76,22 @@ aitools install imagen
 ```
 
 Details and parameters are in the [imagen README](mcp/imagen/README.md).
+
+### heavy-job-queue: one queue for the heavy jobs of all your agents
+
+[`heavy-job-queue`](mcp/heavy-job-queue/) is an MCP server for machines where several agents work at once. Agents submit whole test suites, browser tests, and large builds to one queue, which runs them in turn instead of all at the same time. It is a single file that needs only Node.
+
+- **Nothing to add to your projects.** The server's instructions define what to queue and what to run directly.
+- **Agents do not have to poll.** Paseo agents are notified when their job ends; others wait in a single call.
+- **Fair between projects**, with a configurable number of simultaneous jobs and named resources, such as a port, that only one job can use at a time.
+- **Accurate results.** Each one records the commit tested, and an interrupted job is reported as such.
+- **Also a command line**, for scripts and people.
+
+```sh
+aitools install heavy-job-queue
+```
+
+Usage, settings, and permissions are in the [heavy-job-queue README](mcp/heavy-job-queue/README.md).
 
 ---
 

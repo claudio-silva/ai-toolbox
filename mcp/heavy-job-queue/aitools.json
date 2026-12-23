@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "command": "$BINARY",
+    "args": ["mcp"],
+    "env_vars": ["PASEO_AGENT_ID", "PASEO_HOME", "LC_ALL", "LANGUAGE", "TZ", "TMPDIR", "CI", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "NO_PROXY", "no_proxy", "JAVA_HOME", "ANDROID_HOME", "GOPATH", "GOROOT", "CARGO_HOME", "RUSTUP_HOME", "NVM_DIR", "PNPM_HOME", "VOLTA_HOME", "BUN_INSTALL", "PYENV_ROOT", "VIRTUAL_ENV", "PLAYWRIGHT_BROWSERS_PATH"]
+  },
+  "message": "Needs Node 22.13 or later. Restart the MCP client after installing so it loads the new server. The same program is a command line: run heavy-job-queue help."
+}

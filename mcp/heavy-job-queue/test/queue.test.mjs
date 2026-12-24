@@ -249,8 +249,8 @@ test("old results are removed by age and by size, except the last ones", async (
 	assert.deepEqual([all[0], all[2], all[8]].map((f) => left.includes(f) && fs.existsSync(log(f))), [false, false, true]);
 });
 
-test("the MCP server submits, waits, and reports", async (t) => {
-	const q = queue(t);
+/** An MCP session, as a client opens it. */
+function session(q) {
 	const server = spawn(process.execPath, [BIN, "mcp"], { cwd: q.dir, env: q.env, stdio: ["pipe", "pipe", "inherit"] });
 	const answers = new Map();
 	createInterface({ input: server.stdout }).on("line", (l) => ((m) => answers.get(m.id)(m))(JSON.parse(l)));
@@ -260,7 +260,13 @@ test("the MCP server submits, waits, and reports", async (t) => {
 			answers.set(++n, resolve);
 			server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: n, method, params })}\n`);
 		});
-	const tool = async (name, args) => (await request("tools/call", { name, arguments: args })).result;
+	const tool = async (name, args, _meta) => (await request("tools/call", { name, arguments: args, _meta })).result;
+	return { server, request, tool };
+}
+
+test("the MCP server submits, waits, and reports", async (t) => {
+	const q = queue(t);
+	const { server, request, tool } = session(q);
 	assert.equal((await request("server/discover", {})).error.code, -32601); // how clients tell the protocol's generation
 	const { result } = await request("initialize", { protocolVersion: "2025-06-18" });
 	assert.equal(result.protocolVersion, "2025-06-18");
@@ -272,4 +278,26 @@ test("the MCP server submits, waits, and reports", async (t) => {
 	assert.match((await tool("job_result", { id, wait_seconds: 20 })).content[0].text, /passed[^]*\ndone$/);
 	server.stdin.end();
 	assert.equal(await new Promise((r) => server.on("exit", r)), 0);
+});
+
+test("a Codex agent that may not write files cannot run commands through the queue", async (t) => {
+	const q = queue(t);
+	const { server, request, tool } = session(q);
+	await request("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "codex-mcp-client" } });
+	const entry = (access, path) => ({ access, path });
+	const root = entry("read", { type: "special", value: { kind: "root" } });
+	const temporary = entry("write", { type: "special", value: { kind: "slash_tmp" } });
+	const project = entry("write", { type: "path", path: q.dir });
+	const managed = (...entries) => ({ type: "managed", file_system: { type: "restricted", entries } });
+	const submit = async (permissionProfile) =>
+		(await tool("submit_job", { command: "true", cwd: q.dir }, permissionProfile && { "codex/sandbox-state-meta": { permissionProfile } })).isError ?? false;
+	assert.equal(await submit(managed(root)), true);
+	assert.equal(await submit(managed(root, temporary)), true);
+	assert.equal(await submit(managed(root, entry("write", { type: "path", path: "/tmp" }))), true);
+	assert.equal(await submit(managed(root, project, { ...project, access: "deny" })), true);
+	assert.equal(await submit({ type: "managed", file_system: { type: "something new" } }), true);
+	assert.equal(await submit(undefined), true);
+	assert.equal(await submit(managed(root, temporary, project)), false);
+	assert.equal(await submit({ type: "disabled" }), false);
+	server.stdin.end();
 });

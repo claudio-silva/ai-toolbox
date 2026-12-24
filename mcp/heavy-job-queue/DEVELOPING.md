@@ -26,6 +26,10 @@ Run the tests with `node --test test/` (about a minute, mostly spent on grace pe
 
 **Notifications.** `finish()` writes a marker in `outbox/` before the result, so a crash cannot lose a notification, although it may repeat one. While a notification is being retried, the worker stays alive: after a failure of Paseo there may be no agent session left to start another one. To add another means, add an entry to `NOTIFIERS` with a `send` function, and accept its prefix in `notify`.
 
+**Read-only Codex agents.** The approval setting of Codex covers all its agents, also those that it isolates, and a job runs outside any sandbox. The server therefore declares the capability `codex/sandbox-state`, and its old name `codex/sandbox-state-meta`, which make Codex describe the sandbox of the calling agent in the `_meta` of each call. `refuseIsolated` accepts an agent without a sandbox, one whose isolation is left to another program (`external`), and one that may write somewhere other than the temporary directories. It refuses every other Codex agent, including those whose description it does not recognise.
+
+Codex treats that description as internal, so an update may change it; the refusal may then cover all its agents. Two cases cannot be told apart: a project inside `/tmp` counts as a place to write, and one that is exactly `/tmp` does not.
+
 ## The text that agents see
 
 The rule about what to queue is in `INSTRUCTIONS`, and again in the description of `submit_job`. In December 2026, with artificially long instructions, Claude Code 2.1 showed its models about 4,000 characters of them, and Codex 0.180 about 250. **The first paragraph must therefore contain the whole rule in fewer than 250 characters.** Neither client abandoned a tool call that took 200 seconds.

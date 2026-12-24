@@ -29,7 +29,9 @@ To configure a client by hand, use the command `heavy-job-queue` with the argume
 `submit_job` runs any command, as your user, **outside the sandbox of the client**. Clients may therefore ask for approval, and can be configured to allow the tool:
 
 - **Claude Code**: allow `mcp__heavy-job-queue` in the permission settings.
-- **Codex**: set `default_tools_approval_mode = "approve"` under `[mcp_servers.heavy-job-queue]` in `config.toml`. Without it, a sandboxed session that cannot ask for approval refuses the tool, and the job does not run. Approving it allows Codex to run commands outside its sandbox through the queue.
+- **Codex**: set `default_tools_approval_mode = "approve"` under `[mcp_servers.heavy-job-queue]` in `config.toml`. Without it, Codex may ask the user, which stops unattended work, and a session that cannot ask may refuse the tool. With it, every Codex agent that may write files can run any command outside its sandbox through the queue, without asking.
+
+Codex applies that setting to read-only agents too, so the server itself refuses `submit_job` and `cancel_job` to them. It relies on the description of the sandbox that Codex sends with each call (tested with Codex 0.180), and also refuses when Codex sends none. The restriction covers only the MCP tools: do not configure Codex to run `heavy-job-queue` outside the sandbox of its shell.
 
 ## Tools
 

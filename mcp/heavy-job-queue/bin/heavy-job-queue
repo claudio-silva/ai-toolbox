@@ -10,7 +10,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const NAME = "heavy-job-queue";
 const JOB_VAR = "HEAVY_JOB_QUEUE_JOB_ID"; // set in every job; identifies the processes that belong to it
 const DIR_VAR = "HEAVY_JOB_QUEUE_DIR";
@@ -828,6 +828,35 @@ const TOOLS = [
 		call: async (a) => cancel(a.id),
 	},
 ];
+
+// Codex describes the sandbox of the calling agent in every tool call, to the servers that declare this capability. The second name is the old one.
+const SANDBOX = ["codex/sandbox-state", "codex/sandbox-state-meta"];
+
+/** Whether a sandbox of Codex lets the agent write somewhere other than the temporary directories. What is not recognised does not count. */
+function writesFiles(files) {
+	if (files?.type === "unrestricted") return true;
+	if (files?.type !== "restricted" || !Array.isArray(files.entries)) return false;
+	const temporary = ["/tmp", "/private/tmp", path.resolve(os.tmpdir())];
+	const somewhere = (at) =>
+		at?.type === "special" ? ["root", "project_roots"].includes(at.value?.kind) : at?.type === "path" && typeof at.path === "string" && !temporary.includes(path.resolve(at.path));
+	const denied = new Set(files.entries.filter((entry) => entry?.access === "deny").map((entry) => JSON.stringify(entry.path)));
+	return files.entries.some((entry) => entry?.access === "write" && somewhere(entry.path) && !denied.has(JSON.stringify(entry.path)));
+}
+
+/**
+ * Throws when a Codex agent that may not write files calls a tool that acts outside its sandbox.
+ * Codex may be configured to allow the tool without asking, and that covers the agents that it isolates too.
+ */
+function refuseIsolated(client, meta) {
+	if (client !== "codex-mcp-client") return;
+	const { type, file_system: files } = SANDBOX.map((name) => meta?.[name]).find(Boolean)?.permissionProfile ?? {};
+	if (["disabled", "external"].includes(type) || (type === "managed" && writesFiles(files))) return;
+	throw new UserError(
+		type === "managed"
+			? "this session is read-only, and a job runs outside its sandbox. Nothing was done. Tell whoever gave you the task that the command has to be run by an agent that may write files"
+			: "Codex did not say which sandbox this session has, so it is taken for a read-only one, and nothing was done. The user may need to update Codex or this server. Meanwhile, run the command in your own shell",
+	);
+}
 const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 function mcp() {
@@ -843,14 +872,16 @@ function mcp() {
 	heartbeat();
 	setInterval(heartbeat, HEARTBEAT_MS).unref();
 	let closed = false;
+	let client;
 	const reply = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 	process.stdout.on("error", () => process.exit(0));
 	const handle = async (method, params) => {
 		switch (method) {
 			case "initialize":
+				client = params?.clientInfo?.name;
 				return {
 					protocolVersion: PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
-					capabilities: { tools: {} },
+					capabilities: { tools: {}, experimental: Object.fromEntries(SANDBOX.map((name) => [name, {}])) },
 					serverInfo: { name: NAME, version: VERSION },
 					instructions: INSTRUCTIONS,
 				};
@@ -862,6 +893,7 @@ function mcp() {
 				const tool = TOOLS.find((t) => t.name === params?.name);
 				if (!tool) throw Object.assign(new Error(`unknown tool ${params?.name}`), { rpc: -32602 });
 				try {
+					if (!tool.annotations.readOnlyHint) refuseIsolated(client, params._meta);
 					return { content: [{ type: "text", text: await tool.call(params.arguments ?? {}, () => closed) }] };
 				} catch (e) {
 					return { content: [{ type: "text", text: `Error: ${e.message}` }], isError: true };

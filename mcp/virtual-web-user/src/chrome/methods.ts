@@ -21,12 +21,13 @@ export const READ_METHODS = [
   'Page.getNavigationHistory',
 ] as const;
 
-/** Only sent while an action or a reading motion is open, and only to simulated sites. */
+/** Only sent while an action or a reading motion is open. */
 export const INPUT_METHODS = [
   'DOM.setFileInputFiles',
   'Input.dispatchKeyEvent',
   'Input.dispatchMouseEvent',
   'Input.insertText',
+  'Page.bringToFront',
   'Page.navigate',
   'Page.navigateToHistoryEntry',
   'Page.setInterceptFileChooserDialog',
@@ -36,8 +37,10 @@ export const INPUT_METHODS = [
 export const CONTROL_METHODS = [
   'Browser.close',
   'Browser.getVersion',
+  'Browser.getWindowForTarget',
   'Browser.setDownloadBehavior',
   'Page.handleJavaScriptDialog',
+  'SystemInfo.getProcessInfo',
   'Target.attachToTarget',
   'Target.closeTarget',
   'Target.createTarget',

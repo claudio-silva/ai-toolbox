@@ -2194,6 +2194,7 @@ var require_jpeg_js = __commonJS({
 
 // src/cli.ts
 var import_node_util2 = require("node:util");
+var import_node_worker_threads4 = require("node:worker_threads");
 
 // node_modules/.pnpm/@modelcontextprotocol+server@2.6.0/node_modules/@modelcontextprotocol/server/dist/chunk-DW13PfO2.mjs
 var __create2 = Object.create;
@@ -2232,10 +2233,10 @@ function declares2019Dialect($schema) {
 }
 function declaredDialect(schema, remedy) {
   if (!("$schema" in schema) || typeof schema.$schema !== "string") return "2020-12";
-  const declared = schema.$schema.replace(/#$/, "");
-  if (DRAFT_2020_12_URIS.has(declared)) return "2020-12";
-  if (DRAFT_2019_09_URIS.has(declared)) return "2019-09";
-  if (DRAFT_07_URIS.has(declared) || DRAFT_06_URIS.has(declared)) return "draft-7";
+  const declared2 = schema.$schema.replace(/#$/, "");
+  if (DRAFT_2020_12_URIS.has(declared2)) return "2020-12";
+  if (DRAFT_2019_09_URIS.has(declared2)) return "2019-09";
+  if (DRAFT_07_URIS.has(declared2) || DRAFT_06_URIS.has(declared2)) return "draft-7";
   throw new Error(`JSON Schema declares an unsupported dialect ("$schema": "${schema.$schema.slice(0, 200)}"). The default validator supports JSON Schema 2020-12, 2019-09, draft-07, and draft-06; ${remedy}`);
 }
 
@@ -7115,17 +7116,17 @@ function partPattern(schema) {
 var $ZodTemplateLiteral = /* @__PURE__ */ $constructor("$ZodTemplateLiteral", (inst, def) => {
   $ZodType.init(inst, def);
   const regexParts = [];
-  for (const part of def.parts) {
-    if (typeof part === "object" && part !== null) {
-      const source = partPattern(part);
+  for (const part2 of def.parts) {
+    if (typeof part2 === "object" && part2 !== null) {
+      const source = partPattern(part2);
       if (!source) {
-        throw new Error(`Invalid template literal part, no pattern found: ${[...part._zod.traits].shift()}`);
+        throw new Error(`Invalid template literal part, no pattern found: ${[...part2._zod.traits].shift()}`);
       }
       regexParts.push(cleanRegex(source));
-    } else if (part === null || primitiveTypes.has(typeof part)) {
-      regexParts.push(escapeRegex(`${part}`));
+    } else if (part2 === null || primitiveTypes.has(typeof part2)) {
+      regexParts.push(escapeRegex(`${part2}`));
     } else {
-      throw new Error(`Invalid template literal part: ${part}`);
+      throw new Error(`Invalid template literal part: ${part2}`);
     }
   }
   inst._zod.pattern = new RegExp(`^${regexParts.join("")}$`);
@@ -18090,28 +18091,28 @@ function foldObjects(members2) {
     objects.push(member);
   }
   const properties = {};
-  const required2 = /* @__PURE__ */ new Set();
+  const required3 = /* @__PURE__ */ new Set();
   for (const object2 of objects) {
     for (const key2 in object2.properties) {
       if (Object.prototype.hasOwnProperty.call(properties, key2))
         continue;
       const parts = [];
       for (const other of objects) {
-        const part = other.properties?.[key2] ?? undeclaredConstraint(other);
-        if (part === null || part === void 0)
+        const part2 = other.properties?.[key2] ?? undeclaredConstraint(other);
+        if (part2 === null || part2 === void 0)
           continue;
-        if (!parts.some((seen) => JSON.stringify(seen) === JSON.stringify(part)))
-          parts.push(part);
+        if (!parts.some((seen) => JSON.stringify(seen) === JSON.stringify(part2)))
+          parts.push(part2);
       }
       const merged = parts.length === 1 ? parts[0] : foldObjects(parts) ?? { allOf: parts };
       assignProp(properties, key2, merged);
     }
     for (const key2 of object2.required ?? [])
-      required2.add(key2);
+      required3.add(key2);
   }
   const folded = { type: "object", properties };
-  if (required2.size)
-    folded.required = [...required2];
+  if (required3.size)
+    folded.required = [...required3];
   if (objects.every((object2) => object2.additionalProperties === false)) {
     folded.additionalProperties = false;
   } else {
@@ -18444,8 +18445,8 @@ var contributors = {
 function aggregateChecks(schema) {
   const agg = {};
   const def = schema._zod.def;
-  const list = schema._zod.traits.has("$ZodCheck") ? [schema, ...def.checks ?? []] : def.checks ?? [];
-  for (const ch of list)
+  const list2 = schema._zod.traits.has("$ZodCheck") ? [schema, ...def.checks ?? []] : def.checks ?? [];
+  for (const ch of list2)
     contributors[ch._zod.def.check]?.(agg, ch._zod.def);
   const bag = schema._zod.bag;
   if (bag.minimum !== void 0)
@@ -24037,11 +24038,11 @@ function requiredClientCapabilitiesForInputRequest(entry) {
       return;
   }
 }
-function missingClientCapabilities(required2, declared) {
+function missingClientCapabilities(required3, declared2) {
   const missing = {};
-  for (const [capability, requirement] of Object.entries(required2)) {
+  for (const [capability, requirement] of Object.entries(required3)) {
     if (requirement === void 0) continue;
-    const declaredValue = declared === void 0 ? void 0 : declared[capability];
+    const declaredValue = declared2 === void 0 ? void 0 : declared2[capability];
     if (declaredValue === void 0) {
       missing[capability] = requirement;
       continue;
@@ -26774,8 +26775,8 @@ function uniqueExtensionIds(extensions) {
   }
   return ids;
 }
-function requireExtension(side, installed, extension, required2) {
-  if (!installed.has(required2)) throw new Error(`Extension "${extension}" requires the "${required2}" extension, which this ${side} does not install`);
+function requireExtension(side, installed, extension, required3) {
+  if (!installed.has(required3)) throw new Error(`Extension "${extension}" requires the "${required3}" extension, which this ${side} does not install`);
 }
 function setExtensionRequestHandler(protocol, extension, name3, schemas, handler) {
   if (isSpecNotificationMethod(name3)) throw new Error(`Extension "${extension}" cannot register "${name3}": it is a core notification`);
@@ -27275,11 +27276,11 @@ async function validateStandardSchema(schema, data) {
 function promptArgumentsFromStandardSchema(schema, logger = console) {
   const jsonSchema = standardSchemaToJsonSchema(schema, "input", logger);
   const properties = jsonSchema.properties || {};
-  const required2 = jsonSchema.required || [];
+  const required3 = jsonSchema.required || [];
   return Object.entries(properties).map(([name3, prop]) => ({
     name: name3,
     description: prop?.description,
-    required: required2.includes(name3)
+    required: required3.includes(name3)
   }));
 }
 var REQUEST_STATE_ONLY_LEG_PACING_MS = 250;
@@ -31962,13 +31963,13 @@ var require_compile = /* @__PURE__ */ __commonJSMin(((exports2) => {
   function getJsonPointer(parsedRef, { baseId, schema, root }) {
     var _a3;
     if (((_a3 = parsedRef.fragment) === null || _a3 === void 0 ? void 0 : _a3[0]) !== "/") return;
-    for (const part of parsedRef.fragment.slice(1).split("/")) {
+    for (const part2 of parsedRef.fragment.slice(1).split("/")) {
       if (typeof schema === "boolean") return;
-      const partSchema = schema[(0, util_1.unescapeFragment)(part)];
+      const partSchema = schema[(0, util_1.unescapeFragment)(part2)];
       if (partSchema === void 0) return;
       schema = partSchema;
       const schId = typeof schema === "object" && schema[this.opts.schemaId];
-      if (!PREVENT_SCOPE_CHANGE.has(part) && schId) baseId = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, schId);
+      if (!PREVENT_SCOPE_CHANGE.has(part2) && schId) baseId = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, schId);
     }
     let env;
     if (typeof schema != "boolean" && schema.$ref && !(0, util_1.schemaHasRulesButRef)(schema, this.RULES)) {
@@ -32084,15 +32085,15 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports2, module2) => {
     const parts = left.concat(right);
     let hextetCount = 0;
     for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
-      if (part === "") return void 0;
-      if (part.indexOf(".") !== -1) {
-        if (i !== parts.length - 1 || compression !== -1 && right.length === 0 || !isIPv4(part)) return void 0;
+      const part2 = parts[i];
+      if (part2 === "") return void 0;
+      if (part2.indexOf(".") !== -1) {
+        if (i !== parts.length - 1 || compression !== -1 && right.length === 0 || !isIPv4(part2)) return void 0;
         hextetCount += 2;
         continue;
       }
-      if (!isHextet(part)) return void 0;
-      parts[i] = parseInt(part, 16).toString(16);
+      if (!isHextet(part2)) return void 0;
+      parts[i] = parseInt(part2, 16).toString(16);
       hextetCount++;
     }
     if (compression === -1) {
@@ -35004,8 +35005,8 @@ var require_discriminator = /* @__PURE__ */ __commonJSMin(((exports2) => {
         }
         if (!tagRequired) throw new Error(`discriminator: "${tagName}" must be required`);
         return oneOfMapping;
-        function hasRequired({ required: required2 }) {
-          return Array.isArray(required2) && required2.includes(tagName);
+        function hasRequired({ required: required3 }) {
+          return Array.isArray(required3) && required3.includes(tagName);
         }
         function addMappings(sch, i) {
           if (sch.const) addMapping(sch.const, i);
@@ -36638,11 +36639,11 @@ var require_dist = /* @__PURE__ */ __commonJSMin(((exports2, module2) => {
     if (!f) throw new Error(`Unknown format "${name3}"`);
     return f;
   };
-  function addFormats2(ajv, list, fs, exportName) {
+  function addFormats2(ajv, list2, fs, exportName) {
     var _a3;
     var _b;
     (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 || (_b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`);
-    for (const f of list) ajv.addFormat(f, fs[f]);
+    for (const f of list2) ajv.addFormat(f, fs[f]);
   }
   module2.exports = exports2 = formatsPlugin;
   Object.defineProperty(exports2, "__esModule", { value: true });
@@ -36856,11 +36857,11 @@ function resolveLegacyShimOptions(options) {
 function coerceEmbeddedInputRequest(method, key2, entry) {
   if (entry === null || typeof entry !== "object" || typeof entry.method !== "string") throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an invalid input request '${key2}': each inputRequests entry must be an embedded elicitation/create, sampling/createMessage, or roots/list request`);
   const embedded = entry;
-  const required2 = requiredClientCapabilitiesForInputRequest(embedded);
-  if (required2 === void 0) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key2}' of kind '${embedded.method}', which is not an embedded request the 2026-07-28 revision defines`);
+  const required3 = requiredClientCapabilitiesForInputRequest(embedded);
+  if (required3 === void 0) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key2}' of kind '${embedded.method}', which is not an embedded request the 2026-07-28 revision defines`);
   return {
     embedded,
-    required: required2
+    required: required3
   };
 }
 function syntheticElicitationId() {
@@ -36891,22 +36892,22 @@ var LegacyInputRequiredShim = class {
     const { maxRounds, roundTimeoutMs } = this._host;
     const outerSignal = ctx.mcpReq.signal;
     let current = firstResult;
-    let round3 = 0;
+    let round4 = 0;
     while (true) {
-      round3 += 1;
-      if (round3 > maxRounds) return legacyShimFailure(method, inputRequiredRoundsExceededMessage(method, maxRounds));
+      round4 += 1;
+      if (round4 > maxRounds) return legacyShimFailure(method, inputRequiredRoundsExceededMessage(method, maxRounds));
       const inputRequests = current.inputRequests;
       const hasInputRequests = inputRequests != null && Object.keys(inputRequests).length > 0;
       const requestState = typeof current.requestState === "string" ? current.requestState : void 0;
       if (!hasInputRequests && requestState === void 0) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
       let responses;
       if (hasInputRequests) {
-        const declared = this._host.resolvedClientCapabilities(ctx);
+        const declared2 = this._host.resolvedClientCapabilities(ctx);
         const coerced = [];
         for (const [key2, entry] of Object.entries(inputRequests)) {
-          const { embedded, required: required2 } = coerceEmbeddedInputRequest(method, key2, entry);
+          const { embedded, required: required3 } = coerceEmbeddedInputRequest(method, key2, entry);
           if (embedded.method !== "roots/list" && embedded.params === void 0) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key2}' of kind '${embedded.method}' without params`);
-          if (missingClientCapabilities(required2, declared) !== void 0) return legacyShimFailure(method, `Cannot request input '${key2}' (${embedded.method}): the client on this 2025-era connection did not declare the required capability${declared === void 0 ? " (no client capabilities are available on this connection \u2014 per-request legacy serving cannot receive server-to-client requests)" : ""}`);
+          if (missingClientCapabilities(required3, declared2) !== void 0) return legacyShimFailure(method, `Cannot request input '${key2}' (${embedded.method}): the client on this 2025-era connection did not declare the required capability${declared2 === void 0 ? " (no client capabilities are available on this connection \u2014 per-request legacy serving cannot receive server-to-client requests)" : ""}`);
           coerced.push([key2, embedded]);
         }
         const roundAbort = linkedRoundAbort(outerSignal);
@@ -37238,10 +37239,10 @@ var Server = class extends Protocol {
     const hasRequestState = typeof result.requestState === "string";
     if (!hasInputRequests && !hasRequestState) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
     if (hasInputRequests) {
-      const declared = this._inputRequestCapabilityView(ctx);
+      const declared2 = this._inputRequestCapabilityView(ctx);
       for (const [key2, entry] of Object.entries(inputRequests)) {
-        const { embedded, required: required2 } = coerceEmbeddedInputRequest(method, key2, entry);
-        const missing = missingClientCapabilities(required2, declared);
+        const { embedded, required: required3 } = coerceEmbeddedInputRequest(method, key2, entry);
+        const missing = missingClientCapabilities(required3, declared2);
         if (missing !== void 0) throw new MissingRequiredClientCapabilityError({ requiredCapabilities: missing }, `Cannot request input '${key2}' (${embedded.method}): the request's client capabilities do not declare the required capability`);
       }
     }
@@ -39192,7 +39193,7 @@ function toError(value) {
 var import_node_child_process2 = require("node:child_process");
 var import_node_crypto11 = require("node:crypto");
 var import_node_fs9 = require("node:fs");
-var import_node_path9 = require("node:path");
+var import_node_path11 = require("node:path");
 var import_promises3 = require("node:timers/promises");
 
 // src/config.ts
@@ -39320,8 +39321,8 @@ var CHROME_ROLES = {
   ListBoxOption: "option",
   Section: "generic"
 };
-function fromChrome(role2) {
-  return CHROME_ROLES[role2] ?? role2;
+function fromChrome(role3) {
+  return CHROME_ROLES[role3] ?? role3;
 }
 var EDITABLE = /* @__PURE__ */ new Set(["textbox", "searchbox", "spinbutton", "combobox"]);
 var CHECKABLE = /* @__PURE__ */ new Set(["checkbox", "switch", "radio", "menuitemcheckbox", "menuitemradio"]);
@@ -39375,7 +39376,7 @@ function shownUrl(address, max = 200) {
   if (!URL.canParse(address)) return cleaned(address, max);
   const url2 = new URL(address);
   const masked = (parameters) => [...parameters].map(([name3, value]) => `${encodeURIComponent(name3).slice(0, MAX_PARAMETER)}=${isRevealing(name3, value) ? "\u2026" : encodeURIComponent(value)}`).join("&");
-  const path = url2.pathname.split("/").map((part) => part.length > 80 ? "\u2026" : part).join("/");
+  const path = url2.pathname.split("/").map((part2) => part2.length > 80 ? "\u2026" : part2).join("/");
   const hash2 = url2.hash.slice(1);
   const fragment = /[=&]/.test(hash2) ? masked(new URLSearchParams(hash2)) : hash2.length > MAX_PARAMETER ? "\u2026" : hash2;
   const origin = url2.origin === "null" ? url2.protocol : url2.origin;
@@ -39388,8 +39389,8 @@ function similarity(a, b) {
   if (!x || !y) return 0;
   if (x.includes(y) || y.includes(x)) return 0.5 + 0.5 * (Math.min(x.length, y.length) / Math.max(x.length, y.length));
   const [p, q] = [pairs(x), pairs(y)];
-  const shared2 = [...p].filter((pair) => q.has(pair)).length;
-  return p.size + q.size === 0 ? 0 : 2 * shared2 / (p.size + q.size);
+  const shared3 = [...p].filter((pair) => q.has(pair)).length;
+  return p.size + q.size === 0 ? 0 : 2 * shared3 / (p.size + q.size);
 }
 
 // src/page/model.ts
@@ -39527,10 +39528,10 @@ function buildTree(raw2, dom) {
     let current = parent;
     let created = null;
     if (!node2.ignored || !parent) {
-      const role2 = fromChrome(String(node2.role?.value ?? "generic"));
+      const role3 = fromChrome(String(node2.role?.value ?? "generic"));
       created = {
         id: node2.backendDOMNodeId ?? 0,
-        role: role2,
+        role: role3,
         name: String(node2.name?.value ?? ""),
         axValue: node2.value?.value === void 0 ? null : String(node2.value.value),
         states: Object.fromEntries((node2.properties ?? []).map(({ name: name3, value }) => [name3, value.value])),
@@ -40068,7 +40069,7 @@ var form = external_exports.strictObject({
 }).refine((value) => Object.values(value.hidden).every((source) => typeof source !== "string" || source.includes("{object}") || Object.hasOwn(value.fields, source)), "hidden refers to an unknown field");
 var shown2 = external_exports.union([target, external_exports.strictObject({ at: target, checked: external_exports.string().min(1), unchecked: external_exports.string().min(1) })]);
 var pressed = { button: objectTarget, to: destination, hidden: hidden.refine((value) => Object.values(value).every((source) => typeof source !== "string" || source.includes("{object}")), "a withdrawal has no fields to repeat") };
-var isTied = ({ button, to, hidden: sent }) => to === "script" || [button, to, ...Object.values(sent)].some((part) => typeof part === "string" && part.includes("{object}"));
+var isTied = ({ button, to, hidden: sent }) => to === "script" || [button, to, ...Object.values(sent)].some((part2) => typeof part2 === "string" && part2.includes("{object}"));
 var operations = external_exports.strictObject({
   /** Changes with the content. An authorization is only valid for the version that was approved. */
   version: external_exports.string().min(1).max(80),
@@ -40170,7 +40171,7 @@ var site = external_exports.strictObject({
 }).superRefine((value, context2) => {
   if (value.general) {
     const { general: _, simulated, ...strict } = value;
-    if (simulated || Object.values(strict).some((part) => part !== void 0 && Object.keys(part).length > 0)) context2.addIssue("a site with the general policy has nothing else");
+    if (simulated || Object.values(strict).some((part2) => part2 !== void 0 && Object.keys(part2).length > 0)) context2.addIssue("a site with the general policy has nothing else");
   } else if (value.origins.length === 0) context2.addIssue("origins: a site needs at least one");
   if (value.simulated) {
     for (const origin of value.origins) {
@@ -40214,6 +40215,8 @@ var configSchema = external_exports.strictObject({
     }),
     external_exports.strictObject({ endpoint: external_exports.url() })
   ]),
+  /** Where the input comes from: the DevTools Protocol, or the mouse and the keyboard of Windows, which the user shares and strict sites need. */
+  input: external_exports.enum(["cdp", "windows"]).default("cdp"),
   policy: policySchema.prefault({}),
   /** The internet operator from which sessions are allowed. */
   homeOperator: external_exports.string().min(1),
@@ -40304,10 +40307,10 @@ loopback2.addAddress("::1", "ipv6");
 var tailscale = new import_node_net2.BlockList();
 tailscale.addSubnet("100.64.0.0", 10, "ipv4");
 tailscale.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
-function inList(list, host) {
+function inList(list2, host) {
   const address = host.replace(/^\[|\]$/g, "");
   const version2 = (0, import_node_net2.isIP)(address);
-  return version2 !== 0 && list.check(address, version2 === 6 ? "ipv6" : "ipv4");
+  return version2 !== 0 && list2.check(address, version2 === 6 ? "ipv6" : "ipv4");
 }
 function isLoopback(host) {
   return host === "localhost" || inList(loopback2, host);
@@ -41306,9 +41309,9 @@ function createMcpHandler(factory, options = {}) {
     const meta3 = route.messageKind === "request" ? requestMetaOf(route.message.params) : void 0;
     const declaredClientCapabilities = meta3?.[CLIENT_CAPABILITIES_META_KEY];
     if (route.messageKind === "request") {
-      const required2 = requiredClientCapabilitiesForRequest(route.message.method);
-      if (required2 !== void 0) {
-        const missing = missingClientCapabilities(required2, declaredClientCapabilities);
+      const required3 = requiredClientCapabilitiesForRequest(route.message.method);
+      if (required3 !== void 0) {
+        const missing = missingClientCapabilities(required3, declaredClientCapabilities);
         if (missing !== void 0) {
           const error62 = new MissingRequiredClientCapabilityError({ requiredCapabilities: missing });
           reportError(error62);
@@ -41464,7 +41467,7 @@ function createMcpHandler(factory, options = {}) {
 }
 
 // src/version.ts
-var VERSION2 = "0.1.0";
+var VERSION2 = "0.2.0";
 
 // src/mcp/adapter.ts
 var NotSent = class extends Error {
@@ -41540,8 +41543,8 @@ function createAdapter(api) {
         maxTokens: external_exports.int().optional()
       })
     },
-    ({ open: open2, find, shot, scope, only, maxTokens, ...where }) => {
-      const reading = find !== void 0 ? { find } : shot ? { shot: scope === void 0 ? true : { target: scope } } : { look: { scope, only, maxTokens } };
+    ({ open: open2, find, shot, scope, only: only2, maxTokens, ...where }) => {
+      const reading = find !== void 0 ? { find } : shot ? { shot: scope === void 0 ? true : { target: scope } } : { look: { scope, only: only2, maxTokens } };
       const steps = [...open2 === void 0 ? [] : [{ open: open2 }], reading];
       return call("POST", "/run", { ...where, ...where.session === void 0 && { mode: "read" }, steps });
     }
@@ -43738,7 +43741,7 @@ var Hono = class Hono2 {
   #addRoute(method, path, handler, baseRoutePath) {
     const parts = handler[HANDLER_PARTS];
     if (parts) {
-      parts.forEach((part) => this.#addRoute(method, path, part, baseRoutePath));
+      parts.forEach((part2) => this.#addRoute(method, path, part2, baseRoutePath));
       return;
     }
     path = mergePath(this._basePath, path);
@@ -44200,12 +44203,12 @@ var Node3 = class Node4 {
     const len = parts.length;
     let partOffsets = null;
     for (let i = 0; i < len; i++) {
-      const part = parts[i];
+      const part2 = parts[i];
       const isLast = i === len - 1;
       const tempNodes = [];
       for (let j = 0, len2 = curNodes.length; j < len2; j++) {
         const node2 = curNodes[j];
-        const nextNode = node2.#children[part];
+        const nextNode = node2.#children[part2];
         if (nextNode && nextNode.#pattern === void 0) {
           nextNode.#params = node2.#params;
           if (isLast) {
@@ -44217,9 +44220,9 @@ var Node3 = class Node4 {
           const pattern = child.#pattern;
           const params = node2.#params === emptyParams ? {} : { ...node2.#params };
           if (typeof pattern === "string") {
-            if (pattern === "*" || part.startsWith(pattern.slice(0, -1))) {
+            if (pattern === "*" || part2.startsWith(pattern.slice(0, -1))) {
               this.#pushHandlerSets(handlerSets, child, method, node2.#params);
-              if (pattern !== "*" || part !== "") {
+              if (pattern !== "*" || part2 !== "") {
                 if (isLast && child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, node2.#params);
                 child.#params = params;
                 tempNodes.push(child);
@@ -44228,7 +44231,7 @@ var Node3 = class Node4 {
             continue;
           }
           const [, name3, matcher] = pattern;
-          if (!part && matcher === true) continue;
+          if (!part2 && matcher === true) continue;
           if (matcher !== true) {
             if (!partOffsets) {
               partOffsets = [];
@@ -44253,8 +44256,8 @@ var Node3 = class Node4 {
               continue;
             }
           }
-          if (matcher === true || matcher.test(part)) {
-            if (!Object.hasOwn(params, name3)) params[name3] = part;
+          if (matcher === true || matcher.test(part2)) {
+            if (!Object.hasOwn(params, name3)) params[name3] = part2;
             if (isLast) {
               this.#pushHandlerSets(handlerSets, child, method, params, node2.#params);
               if (child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, params, node2.#params);
@@ -44658,6 +44661,7 @@ var name = external_exports.string().regex(/^[a-z0-9][a-z0-9_.-]*$/i, "must have
 var fileSchema = external_exports.strictObject({
   listen: external_exports.strictObject({ host: external_exports.string().default("127.0.0.1"), port: external_exports.int().min(0).max(65535).default(4720), names: external_exports.array(external_exports.string()).default([]) }).prefault({}),
   dataDir: external_exports.string().optional(),
+  input: external_exports.enum(["cdp", "windows"]).default("cdp"),
   chrome: external_exports.strictObject({ executable: external_exports.string().optional(), connection: connectionSchema.optional(), headless: external_exports.boolean().optional(), flags: external_exports.array(external_exports.string()).default([]) }).prefault({}),
   sites: external_exports.record(name, external_exports.strictObject({ policy: external_exports.literal("general").default("general"), origins: external_exports.union([external_exports.literal("*"), external_exports.array(originPattern).min(1)]), except: external_exports.array(originPattern).default([]), maxMinutes: external_exports.number().positive().max(600).optional() })).refine((sites) => Object.keys(sites).length > 0, "needs at least one site"),
   clients: external_exports.record(name, external_exports.strictObject({ sites: external_exports.array(name).min(1).optional(), uploadDir: external_exports.string().optional(), manual: external_exports.boolean().default(false) })).refine((clients) => Object.keys(clients).length > 0, "needs at least one client")
@@ -44690,9 +44694,10 @@ function chosenConnection() {
   if (!parsed.success) throw new Error(`VIRTUAL_WEB_USER_CONNECTION must be "port" or "pipe", and not ${JSON.stringify(chosen)}`);
   return parsed.data;
 }
-function install({ listen: listen2, chrome, sites, clients }, folder, base) {
+function install({ listen: listen2, input: inputKind, chrome, sites, clients }, folder, base) {
   for (const own2 of ["data", "chrome-profile", "uploads"]) makePrivate((0, import_node_path3.join)(folder, own2));
   const headless = chrome.headless ?? !hasDisplay();
+  if (inputKind === "windows" && headless) throw new Error('the input of Windows needs a Chrome with a window, and "headless" is true');
   const uploads = (client, chosen) => {
     const path = chosen === void 0 ? (0, import_node_path3.join)(folder, "uploads", client) : (0, import_node_path3.resolve)(base, chosen);
     (0, import_node_fs3.mkdirSync)(path, { recursive: true });
@@ -44707,6 +44712,7 @@ function install({ listen: listen2, chrome, sites, clients }, folder, base) {
     node: "local",
     listen: listen2,
     dataDir: (0, import_node_path3.join)(folder, "data"),
+    input: inputKind,
     chrome: {
       executable: chrome.executable ?? findChrome(),
       profileDir: (0, import_node_path3.join)(folder, "chrome-profile"),
@@ -44736,7 +44742,7 @@ var proofOf = (key2, port, nonce) => (0, import_node_crypto4.createHmac)("sha256
 
 // src/local/run-service.ts
 var import_node_fs8 = require("node:fs");
-var import_node_path8 = require("node:path");
+var import_node_path10 = require("node:path");
 var import_promises2 = require("node:timers/promises");
 
 // src/mcp/http.ts
@@ -44751,7 +44757,7 @@ var mountMcp = (app) => {
 // src/service.ts
 var import_node_crypto10 = require("node:crypto");
 var import_node_fs7 = require("node:fs");
-var import_node_path7 = require("node:path");
+var import_node_path9 = require("node:path");
 
 // src/clock.ts
 var systemClock = {
@@ -44805,7 +44811,7 @@ var CdpInput = class {
     return site3.simulated || site3.general !== void 0;
   }
   position() {
-    return this.at;
+    return Promise.resolve(this.at);
   }
   async move(context2, path) {
     const sent = [];
@@ -44913,6 +44919,7 @@ var INPUT_METHODS = [
   "Input.dispatchKeyEvent",
   "Input.dispatchMouseEvent",
   "Input.insertText",
+  "Page.bringToFront",
   "Page.navigate",
   "Page.navigateToHistoryEntry",
   "Page.setInterceptFileChooserDialog"
@@ -44920,8 +44927,10 @@ var INPUT_METHODS = [
 var CONTROL_METHODS = [
   "Browser.close",
   "Browser.getVersion",
+  "Browser.getWindowForTarget",
   "Browser.setDownloadBehavior",
   "Page.handleJavaScriptDialog",
+  "SystemInfo.getProcessInfo",
   "Target.attachToTarget",
   "Target.closeTarget",
   "Target.createTarget",
@@ -45259,8 +45268,8 @@ async function readFrames(tab, isRead) {
   const { origin } = new URL(frameTree.frame.url);
   const visit2 = async (children = []) => {
     for (const { frame, childFrames } of children) {
-      const isSame = frame.url.startsWith("about:") || URL.canParse(frame.url) && new URL(frame.url).origin === origin && isRead(frame.url);
-      const parts = isSame ? await orNull(readFrame(tab, frame.id)) : null;
+      const isSame2 = frame.url.startsWith("about:") || URL.canParse(frame.url) && new URL(frame.url).origin === origin && isRead(frame.url);
+      const parts = isSame2 ? await orNull(readFrame(tab, frame.id)) : null;
       if (!parts) continue;
       frames.push({ frameId: frame.id, owner: parts.owner, ax: parts.ax });
       await visit2(childFrames);
@@ -45632,15 +45641,34 @@ var Hand = class {
       const box = await this.eyes.box(node2.id);
       if (!box) throw moved(node2);
       const point2 = pointIn(box, this.random);
-      await this.moveTo(point2);
+      const from = await this.moveTo(point2);
       const verdict = await this.confirm(node2, point2);
       if (verdict === "ok") {
         this.note(point2, box);
         return;
       }
-      if (verdict !== "moved" && (verdict.reason !== "covered" || attempt > 0)) throw verdict;
+      if (verdict === "moved") continue;
+      if (verdict.reason !== "covered" || attempt > 0) throw verdict;
+      await this.stepAside(node2, box, point2, from);
     }
     throw moved(node2);
+  }
+  /**
+   * The way to an element may cross a menu that opens under the pointer, covers the element, and stays open while the
+   * pointer is over it. As a person would, it leaves by one side after another until the element can be seen, and
+   * first by the one that is farthest from where it came.
+   */
+  async stepAside(node2, { x, y, width, height }, covered, from) {
+    const visible = await this.eyes.viewport();
+    const away = between(this.random, [30, 60]);
+    const [middleX, middleY] = [x + width / 2, y + height / 2];
+    const distance = (point2) => Math.hypot(point2.x - from.x, point2.y - from.y);
+    const sides = [{ x: x - away, y: middleY }, { x: x + width + away, y: middleY }, { x: middleX, y: y - away }, { x: middleX, y: y + height + away }].map((point2) => ({ x: Math.round(point2.x), y: Math.round(point2.y) })).filter((point2) => isInside(point2, { x: 1, y: 1, width: visible.width - 2, height: visible.height - 2 })).toSorted((a, b) => distance(b) - distance(a));
+    for (const side of sides) {
+      await this.moveTo(side);
+      const [hit, subtree] = await Promise.all([this.eyes.hit(covered), this.eyes.subtree(node2.id)]);
+      if (hit !== null && subtree?.has(hit)) return;
+    }
   }
   /** Moves to a fraction of the visible area. */
   async moveToFraction(fraction2) {
@@ -45800,20 +45828,22 @@ var Hand = class {
   /** Ends an interrupted press where it began, so that nothing is dropped anywhere else; if the user has the mouse, where it is. */
   async giveBack(origin) {
     if (!this.pressedAt) return;
-    const from = this.driver.position();
     try {
       this.recovery.guard();
+      const from = await this.driver.position();
       if (from && (from.x !== origin.x || from.y !== origin.y)) await this.driver.move(this.recovery, planPath(from, origin, this.random));
     } finally {
       await this.release();
     }
   }
+  /** Returns where it came from. */
   async moveTo(point2) {
     this.confirmed = null;
-    const from = this.driver.position() ?? await this.somewhere();
+    const from = await this.driver.position() ?? await this.somewhere();
     const path = planPath(from, point2, this.random);
     this.travelled.push(...path);
     await this.driver.move(this.context, path);
+    return from;
   }
   /** The pointer enters the page through one of its sides. */
   async somewhere() {
@@ -45861,7 +45891,7 @@ var Hand = class {
   async bringIntoView(id3, containers, page) {
     const inPage = containers.length === 0;
     let stuck = false;
-    for (let round3 = 0; round3 < 30; round3 += 1) {
+    for (let round4 = 0; round4 < 30; round4 += 1) {
       const viewport = await this.eyes.viewport();
       const box = await this.eyes.box(id3);
       if (!box) throw new StopError("unsupported", "the position of the element cannot be confirmed");
@@ -45900,13 +45930,15 @@ var Hand = class {
   }
   /** The wheel scrolls whatever is under the pointer, so it is moved away from inner scrolling areas. */
   async leaveScrollable(page, viewport) {
-    const at = this.driver.position();
+    const at = await this.driver.position();
     const inner = [...page.dom.values()].filter((dom) => dom.scrollable && dom.box && dom.tag !== "HTML" && dom.tag !== "BODY").map((dom) => onScreen(dom.box, viewport));
     const free = (point2) => !inner.some((box) => isInside(point2, box));
-    if (at && free(at)) return;
+    if (at && isInside(at, { x: 0, y: 0, width: viewport.width - 1, height: viewport.height - 1 }) && free(at)) return;
     for (let attempt = 0; attempt < 20; attempt += 1) {
       const point2 = { x: Math.round(between(this.random, [0.1, 0.9]) * viewport.width), y: Math.round(between(this.random, [0.2, 0.8]) * viewport.height) };
-      if (free(point2)) return this.moveTo(point2);
+      if (!free(point2)) continue;
+      await this.moveTo(point2);
+      return;
     }
   }
   async steadyBox(id3) {
@@ -45948,7 +45980,7 @@ function intersect(a, b) {
 // src/page/pattern.ts
 var escape2 = (text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
 function compile2(pattern, object2) {
-  const source = pattern.split(/(\*|\{object\})/).map((part) => part === "*" ? ".*" : part === "{object}" ? object2 === void 0 ? "(?<object>[^/]+)" : escape2(object2) : escape2(part)).join("");
+  const source = pattern.split(/(\*|\{object\})/).map((part2) => part2 === "*" ? ".*" : part2 === "{object}" ? object2 === void 0 ? "(?<object>[^/]+)" : escape2(object2) : escape2(part2)).join("");
   return new RegExp(`^${source}$`, "s");
 }
 function pathOf(url2) {
@@ -46029,14 +46061,29 @@ var Gate = class {
         if (this.halted.signal.aborted && !isLettingGo(method, params)) return Promise.reject(this.halted.signal.reason);
         return this.requireTab().send(method, params);
       },
-      once: (event, listener) => this.requireTab().once(event, listener)
+      once: (event, listener) => this.requireTab().once(event, listener),
+      measure: () => this.asked(() => this.requireTab().send("Page.getLayoutMetrics")),
+      browserProcess: () => this.asked(async () => {
+        const { processInfo } = await this.requireConnection().send("SystemInfo.getProcessInfo");
+        return processInfo.find(({ type }) => type === "browser").id;
+      }),
+      bounds: () => this.asked(async () => {
+        const { bounds } = await this.requireConnection().send("Browser.getWindowForTarget", { targetId: this.requireTab().targetId });
+        return { x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height };
+      })
     };
     this.driver = (parts.input ?? ((c) => new CdpInput(c)))(channel, parts.mark);
   }
+  /** Whether this service already tried to connect to Chrome. */
+  tried = false;
   /** Whether Chrome passed its check of version, options and extensions. */
   trusted = false;
   accepts(site3) {
     return this.driver.accepts(site3);
+  }
+  /** Why Chrome may not come to the front now, or null. */
+  get obstacle() {
+    return this.driver.obstacle?.() ?? null;
   }
   get connected() {
     return this.isOpen && !this.silent;
@@ -46045,13 +46092,20 @@ var Gate = class {
   get isOpen() {
     return this.chrome !== null && !this.chrome.connection.closed;
   }
+  /** What an input driver may ask Chrome, which does nothing to the page. */
+  asked(ask) {
+    return this.halted.signal.aborted ? Promise.reject(this.halted.signal.reason) : ask();
+  }
   // Connection
   get policies() {
     return Object.values(this.config.sites).flatMap(({ general }) => general ?? []);
   }
-  /** Connects to Chrome and checks its configuration. */
-  async connect() {
+  /** Connects to Chrome and checks its configuration. When the user asks for it, its window may cover anything. */
+  async connect({ byUser = false } = {}) {
     if (!this.isOpen) {
+      const obstacle = byUser ? null : this.obstacle;
+      if (obstacle) throw new StopError("moved", obstacle);
+      this.tried = true;
       await this.chrome?.close?.();
       this.chrome = null;
       this.chrome = await openChrome(this.config.chrome, this.policies.some(needsFence));
@@ -46120,7 +46174,7 @@ var Gate = class {
   }
   /** Leaves a window for the user, opening Chrome if it is needed. */
   async showWindow() {
-    if (!this.isOpen) await this.connect();
+    if (!this.isOpen) await this.connect({ byUser: true });
     const { connection } = this.chrome;
     const { targetInfos } = await connection.send("Target.getTargets");
     if (!targetInfos.some(({ type }) => type === "page")) await connection.send("Target.createTarget", { url: "about:blank" });
@@ -46540,7 +46594,9 @@ var Gate = class {
     const { viewport } = page;
     const controls = page.nodes.filter((node2) => ACTIONABLE.has(node2.role) && node2.dom?.box).map((node2) => onScreen(node2.dom.box, viewport));
     const free = (point2) => point2.x > 2 && point2.y > 2 && point2.x < viewport.width - 2 && point2.y < viewport.height - 2 && !controls.some((box) => isInside(point2, box));
-    const from = this.driver.position() ?? { x: Math.round(viewport.width * between(this.random, [0.2, 0.8])), y: Math.round(viewport.height * between(this.random, [0.2, 0.8])) };
+    const known = await this.driver.position();
+    const isInPage = known !== null && isInside(known, { x: 0, y: 0, width: viewport.width, height: viewport.height });
+    const from = isInPage ? known : { x: Math.round(viewport.width * between(this.random, [0.2, 0.8])), y: Math.round(viewport.height * between(this.random, [0.2, 0.8])) };
     for (let attempt = 0; attempt < 12; attempt += 1) {
       const angle = this.random() * 2 * Math.PI;
       const length = between(this.random, amplitude) * viewport.width;
@@ -46593,8 +46649,8 @@ function localAsUtc(instant, timeZone) {
     });
     formats.set(timeZone, format);
   }
-  const part = Object.fromEntries(format.formatToParts(instant).map(({ type, value }) => [type, Number(value)]));
-  return Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute, part.second) + (instant % 1e3 + 1e3) % 1e3;
+  const part2 = Object.fromEntries(format.formatToParts(instant).map(({ type, value }) => [type, Number(value)]));
+  return Date.UTC(part2.year, part2.month - 1, part2.day, part2.hour, part2.minute, part2.second) + (instant % 1e3 + 1e3) % 1e3;
 }
 function civilDay(instant, timeZone) {
   return new Date(localAsUtc(instant, timeZone)).toISOString().slice(0, 10);
@@ -47325,10 +47381,10 @@ function labelMatches(pattern, label2) {
   if (!text.startsWith(first)) return false;
   let at = first.length;
   const last = rest.pop();
-  for (const part of rest) {
-    const next = text.indexOf(part, at);
+  for (const part2 of rest) {
+    const next = text.indexOf(part2, at);
     if (next < 0) return false;
-    at = next + part.length;
+    at = next + part2.length;
   }
   return text.length - last.length >= at && text.endsWith(last);
 }
@@ -47363,7 +47419,7 @@ var ROWS2 = /* @__PURE__ */ new Set(["article", "listitem", "row", "option", "li
 var SELF_LABELLED = /* @__PURE__ */ new Set(["heading", "button", "link", "tab", "menuitem", "option", "cell", "columnheader", "rowheader", "gridcell"]);
 function flags(node2) {
   const { states: states2 } = node2;
-  const list = [
+  const list2 = [
     isDisabled(node2) && "disabled",
     states2.readonly === true && "read-only",
     CHECKABLE.has(node2.role) && (valueOf(node2) === "true" ? "ligado" : "desligado"),
@@ -47371,7 +47427,7 @@ function flags(node2) {
     states2.expanded === true && "expanded",
     node2.dom?.secret && "oculto"
   ].filter(Boolean);
-  return list.length > 0 ? ` (${list.join(", ")})` : "";
+  return list2.length > 0 ? ` (${list2.join(", ")})` : "";
 }
 function outline(page, references, options = {}) {
   const { scope = page.root, brief = false, onlyInteractive = brief, maxTokens = DEFAULT_MAX_TOKENS } = options;
@@ -47379,48 +47435,48 @@ function outline(page, references, options = {}) {
   const visit2 = (node2, depth, said) => {
     if (node2.role === "InlineTextBox" || node2.role === "LineBreak" || node2.role === "ListMarker" || !isPresented(node2)) return;
     const put = (text) => lines.push(`${"  ".repeat(depth)}${text}`);
-    const { role: role2 } = node2;
+    const { role: role3 } = node2;
     const inside2 = (nextDepth, label2) => {
       for (const child of node2.children) visit2(child, nextDepth, label2);
     };
-    if (brief && role2 === "link") return;
-    if (ACTIONABLE.has(role2) && role2 !== "LabelText" && role2 !== "listbox") {
+    if (brief && role3 === "link") return;
+    if (ACTIONABLE.has(role3) && role3 !== "LabelText" && role3 !== "listbox") {
       const value = valueOf(node2);
-      const shown3 = (EDITABLE.has(role2) || role2 === "slider") && !node2.dom?.secret ? ` = ${quoted(value, 120)}` : "";
-      put(`${references.of(page, node2)} ${role2} ${quoted(node2.name || textOf(node2), 100)}${node2.states.required === true ? "*" : ""}${shown3}${flags(node2)}`);
+      const shown3 = (EDITABLE.has(role3) || role3 === "slider") && !node2.dom?.secret ? ` = ${quoted(value, 120)}` : "";
+      put(`${references.of(page, node2)} ${role3} ${quoted(node2.name || textOf(node2), 100)}${node2.states.required === true ? "*" : ""}${shown3}${flags(node2)}`);
       if (isNativeSelect(node2) && node2 === scope) for (const option of nativeOptions(node2)) lines.push(`${"  ".repeat(depth + 1)}option ${quoted(option.name, 100)}${flags(option)}`);
       return;
     }
-    if (role2 === "StaticText" || role2 === "paragraph" || role2 === "LabelText" || role2 === "Legend") {
+    if (role3 === "StaticText" || role3 === "paragraph" || role3 === "LabelText" || role3 === "Legend") {
       if (node2.children.some(containsControl)) return inside2(depth, said);
       const text = textOf(node2);
       if (!onlyInteractive && text && normalize(text) !== normalize(said) && !labelsControl(node2, text)) put(quoted(text, 300));
       return;
     }
-    if (role2 === "heading") {
+    if (role3 === "heading") {
       if (!onlyInteractive || brief && ![...ancestors(node2)].some((a) => ROWS2.has(a.role))) put(`heading ${quoted(node2.name || textOf(node2))}`);
       for (const child of node2.children) if (child.role !== "StaticText") visit2(child, depth + 1, node2.name);
       return;
     }
-    if (role2 === "list" || role2 === "listbox" || role2 === "feed" || role2 === "table") {
+    if (role3 === "list" || role3 === "listbox" || role3 === "feed" || role3 === "table") {
       const items = node2.children.filter(isPresented);
       if (items.length > LONG_LIST && node2 !== scope) {
-        put(`${role2}${node2.name ? ` ${quoted(node2.name)}` : ""} (${items.length} items, ${references.of(page, node2)} to expand)`);
+        put(`${role3}${node2.name ? ` ${quoted(node2.name)}` : ""} (${items.length} items, ${references.of(page, node2)} to expand)`);
         for (const child of items.slice(0, LIST_HEAD)) visit2(child, depth + 1, node2.name);
         return;
       }
     }
-    if (role2 === "alert" || role2 === "status") {
+    if (role3 === "alert" || role3 === "status") {
       const text = textOf(node2);
-      if (text) put(`${references.of(page, node2)} ${role2}: ${quoted(text, 300)}`);
+      if (text) put(`${references.of(page, node2)} ${role3}: ${quoted(text, 300)}`);
       for (const child of node2.children) if (containsControl(child)) visit2(child, depth + 1, text);
       return;
     }
-    const own2 = (LANDMARKS.has(role2) || NAMED.has(role2) && node2.name !== "") && !(role2 === "img" && onlyInteractive);
+    const own2 = (LANDMARKS.has(role3) || NAMED.has(role3) && node2.name !== "") && !(role3 === "img" && onlyInteractive);
     if (!own2 || onlyInteractive && !containsControl(node2)) return inside2(depth, said);
-    const isPrivate = brief && ROWS2.has(role2);
-    const named = node2.name && !isPrivate && !SELF_LABELLED.has(role2) && !firstHeadingIs(node2, node2.name) ? ` ${quoted(node2.name, 100)}` : "";
-    put(`${role2}${named}${page.unread.includes(node2) ? " (from another origin, not read)" : ""}`);
+    const isPrivate = brief && ROWS2.has(role3);
+    const named = node2.name && !isPrivate && !SELF_LABELLED.has(role3) && !firstHeadingIs(node2, node2.name) ? ` ${quoted(node2.name, 100)}` : "";
+    put(`${role3}${named}${page.unread.includes(node2) ? " (from another origin, not read)" : ""}`);
     inside2(depth + 1, node2.name);
   };
   if (scope === page.root) for (const child of scope.children) visit2(child, 0, "");
@@ -47773,7 +47829,7 @@ var Controls = class {
     const old = new Set(wasOpen ? [] : page.nodes.filter(isList).map((n) => n.id));
     if (!wasOpen) await hand.click(node2, page, check2);
     const choice = (now) => {
-      const options = listsOf(now, node2, old).flatMap((list) => [...descendants(list)].filter(isOption));
+      const options = listsOf(now, node2, old).flatMap((list2) => [...descendants(list2)].filter(isOption));
       const option = this.onlyOption(now, options.filter((n) => sameText(n.name || textOf(n), value)), options, value);
       return this.prepare("choose", now, option, true);
     };
@@ -47828,12 +47884,12 @@ var isList = (node2) => node2.role === "listbox" && isPresented(node2);
 function listsOf(page, control2, old) {
   const dom = page.dom.get(control2.id);
   const ids = [dom?.attributes["aria-controls"], dom?.attributes["aria-owns"]].flatMap((value) => value?.split(/\s+/).filter(Boolean) ?? []);
-  const declared = ids.flatMap((id3) => {
+  const declared2 = ids.flatMap((id3) => {
     const element = byAttributeId(page, dom, id3);
     const node2 = element && page.byId.get(element.id);
     return node2 ? [node2] : [];
   });
-  return declared.length > 0 ? declared : page.nodes.filter((node2) => isList(node2) && !old.has(node2.id));
+  return declared2.length > 0 ? declared2 : page.nodes.filter((node2) => isList(node2) && !old.has(node2.id));
 }
 var isOption = (node2) => node2.role === "option" && isPresented(node2);
 var isBox = (node2) => CHECKABLE.has(node2.role);
@@ -47863,9 +47919,13 @@ function prepareUpload(uploadDir, files, workDir) {
   });
   (0, import_node_fs6.mkdirSync)(workDir, { recursive: true });
   const folder = (0, import_node_fs6.mkdtempSync)((0, import_node_path5.join)(workDir, "upload-"));
+  const names = /* @__PURE__ */ new Set();
   const paths = sources2.map((source, index) => {
-    const copy = (0, import_node_path5.join)(folder, String(index + 1), (0, import_node_path5.basename)(source));
-    (0, import_node_fs6.mkdirSync)((0, import_node_path5.dirname)(copy));
+    const name3 = (0, import_node_path5.basename)(source);
+    const isRepeated = names.has(name3.toLowerCase());
+    names.add(name3.toLowerCase());
+    const copy = isRepeated ? (0, import_node_path5.join)(folder, `repeated-${index + 1}`, name3) : (0, import_node_path5.join)(folder, name3);
+    (0, import_node_fs6.mkdirSync)((0, import_node_path5.dirname)(copy), { recursive: true });
     (0, import_node_fs6.copyFileSync)(source, copy);
     return copy;
   });
@@ -47925,10 +47985,10 @@ function evaluate(page, condition2, references) {
     });
     return { ok: failed.length === 0, unknown: unknown3, observed: failed.join("; ") };
   }
-  const parts = ("all" in condition2 ? condition2.all : condition2.any).map((part) => evaluate(page, part, references));
-  const ok = "all" in condition2 ? parts.every((part) => part.ok) : parts.some((part) => part.ok);
-  const unknown2 = !ok && ("all" in condition2 ? parts.every((part) => part.ok || part.unknown) : parts.some((part) => part.unknown));
-  return { ok, unknown: unknown2, observed: parts.filter((part) => !part.ok).map((part) => part.observed).join("; ") };
+  const parts = ("all" in condition2 ? condition2.all : condition2.any).map((part2) => evaluate(page, part2, references));
+  const ok = "all" in condition2 ? parts.every((part2) => part2.ok) : parts.some((part2) => part2.ok);
+  const unknown2 = !ok && ("all" in condition2 ? parts.every((part2) => part2.ok || part2.unknown) : parts.some((part2) => part2.unknown));
+  return { ok, unknown: unknown2, observed: parts.filter((part2) => !part2.ok).map((part2) => part2.observed).join("; ") };
 }
 function isControl(node2) {
   return EDITABLE.has(node2.role) || CHECKABLE.has(node2.role) || node2.role === "listbox" || node2.role === "slider";
@@ -48154,7 +48214,7 @@ var Executor = class {
     await this.gate.pace(this.session);
     const rounds = step.to === "page" ? 1 : 30;
     await controls.act("scroll", {}, async (hand) => {
-      for (let round3 = 0; round3 < rounds; round3 += 1) {
+      for (let round4 = 0; round4 < rounds; round4 += 1) {
         const page = await this.gate.current(this.session);
         const moved2 = await hand.scrollBy(between(this.random, [0.7, 0.9]), page);
         if (rounds === 1 && moved2) return;
@@ -48262,7 +48322,7 @@ var contentOf = (dom) => (dom.text + dom.children.map(contentOf).join("")).trim(
 function widgetValue(node2) {
   if (CHECKABLE.has(node2.role)) return valueOf(node2);
   if (node2.states.pressed !== void 0) return String(node2.states.pressed);
-  if (node2.role === "listbox") return [...descendants(node2)].filter(({ role: role2, states: states2 }) => role2 === "option" && states2.selected === true).map(({ name: name3 }) => name3).join("\n");
+  if (node2.role === "listbox") return [...descendants(node2)].filter(({ role: role3, states: states2 }) => role3 === "option" && states2.selected === true).map(({ name: name3 }) => name3).join("\n");
   if (EDITABLE.has(node2.role) || node2.role === "slider" || node2.states.hasPopup === "listbox") return valueOf(node2);
   return null;
 }
@@ -48287,7 +48347,7 @@ function canonical(as2, value) {
   if (as2 === "check") return value === "true" || value === "false" ? value : null;
   return collapse(value);
 }
-var fieldsOf = (declared, operation) => operation === "withdraw" ? {} : declared[operation].form.fields;
+var fieldsOf = (declared2, operation) => operation === "withdraw" ? {} : declared2[operation].form.fields;
 function cssIn(value) {
   if (typeof value === "string") return value.startsWith("css:") ? [value] : [];
   return typeof value === "object" && value !== null ? Object.values(value).flatMap(cssIn) : [];
@@ -48925,19 +48985,19 @@ var Operation = class {
     return this.view(object2, row.url);
   }
   async view(object2, url2) {
-    const declared = this.declared.view;
+    const declared2 = this.declared.view;
     const fields = { ...this.declared.publish?.form.fields, ...this.declared.edit?.form.fields };
     await this.openLink(this.controls.path === "proof" ? "proof" : "listing", url2);
     const { value } = await this.see((page) => {
-      this.identify(page, null, declared.object, object2);
-      const values = Object.entries(declared.fields).map(([name3, place]) => {
+      this.identify(page, null, declared2.object, object2);
+      const values = Object.entries(declared2.fields).map(([name3, place]) => {
         const text = textOf(this.one(page, typeof place === "string" ? place : place.at));
         const { as: as2 } = fields[name3];
         const value2 = typeof place === "string" ? canonical(as2, text) : sameText(text, place.checked) ? "true" : sameText(text, place.unchecked) ? "false" : null;
         if (value2 === null) throw new StopError("unsupported", `the value of ${name3} in the listing cannot be interpreted`);
         return [name3, digest2(value2)];
       });
-      return { values: Object.fromEntries(values), photos: this.all(page, declared.photo).length };
+      return { values: Object.fromEntries(values), photos: this.all(page, declared2.photo).length };
     });
     return value;
   }
@@ -49257,8 +49317,8 @@ var Runs = class {
   approve(client, request2, target4) {
     const denied = (detail) => this.refuse("forbidden", "authorization", detail);
     const { operation, object: object2, values, photos } = request2;
-    const declared = this.config.sites[target4.site].operations;
-    if (!declared?.[operation]) throw this.refuse("unclassified", "operation", `the operation ${operation} is not declared for this site`);
+    const declared2 = this.config.sites[target4.site].operations;
+    if (!declared2?.[operation]) throw this.refuse("unclassified", "operation", `the operation ${operation} is not declared for this site`);
     if (target4.mode === "read") throw denied("a reading session has no operations");
     if (target4.mode === "withdraw" && (operation !== "withdraw" || object2 !== target4.object)) throw denied("a withdrawal session may only withdraw its own object");
     const authorization = verifyAuthorization(request2.authorization, this.secrets[client].authorizationSecret);
@@ -49266,11 +49326,11 @@ var Runs = class {
     if (authorization.client !== client || authorization.site !== target4.site || authorization.account !== target4.account || authorization.operation !== operation) {
       throw denied("the authorization is for another client, site, account, or operation");
     }
-    if (authorization.declaration !== declared.version) throw denied(`the authorization is for another version of the declaration; the current one is ${declared.version}`);
+    if (authorization.declaration !== declared2.version) throw denied(`the authorization is for another version of the declaration; the current one is ${declared2.version}`);
     if (authorization.object !== object2) throw denied("the authorization is for another object");
     if (this.clock.now() >= Date.parse(authorization.expiresAt)) throw denied("the authorization expired");
     if (this.store.isAuthorizationSpent(client, authorization.id)) throw denied("the authorization was already used");
-    this.compareValues(operation, declared, authorization, values, denied);
+    this.compareValues(operation, declared2, authorization, values, denied);
     const missing = { photos: operation === "publish", photoCount: operation === "edit", lastMessage: operation === "message" };
     for (const [name3, isNeeded] of Object.entries(missing)) {
       if (authorization[name3] !== void 0 !== isNeeded) throw denied(isNeeded ? `the authorization must include ${name3}` : `${name3} does not apply to ${operation}`);
@@ -49289,8 +49349,8 @@ var Runs = class {
     throw denied("the photos, or their order, are not the authorized ones");
   }
   /** The approval has every field of the form, with a value that can be compared. */
-  compareValues(operation, declared, { values: approved }, values, denied) {
-    const fields = operation === "withdraw" ? {} : declared[operation].form.fields;
+  compareValues(operation, declared2, { values: approved }, values, denied) {
+    const fields = operation === "withdraw" ? {} : declared2[operation].form.fields;
     const names = Object.keys(fields).toSorted();
     if (Object.keys(approved).toSorted().join() !== names.join()) throw denied(`the authorization must include exactly these values: ${names.join(", ") || "none"}`);
     if (Object.keys(values).toSorted().join() !== names.join() || names.some((name3) => values[name3] !== approved[name3])) throw denied("the values of the request are not the authorized ones");
@@ -49698,6 +49758,7 @@ var Sessions = class {
   enterManual(manual, reason, detail) {
     const before = this.manual;
     const { entering } = this;
+    this.store.set("interrupted", this.busy || before !== null && this.store.get("interrupted") === 1 ? 1 : 0);
     this.store.set("manual", MANUAL.indexOf(manual));
     this.validSince = this.store.increment("epoch");
     const error62 = new StopError("user_active", detail);
@@ -49718,10 +49779,14 @@ var Sessions = class {
     })();
     return this.entering;
   }
-  /** While somebody else asked for the browser there is no notice, because the user already has it. */
+  /**
+   * Only for work that was interrupted, because the user does not need to know of anything else. While they asked for
+   * the browser there is none either: they already have it.
+   */
   showNotice(manual) {
     const { userNotice, watchNotice, policy } = this.config;
-    if (manual === "user_active") this.notice.show(userNotice.replace("{minutes}", String(Math.ceil(policy.userQuietMs / 6e4))));
+    if (this.store.get("interrupted") === 0) this.notice.hide();
+    else if (manual === "user_active") this.notice.show(userNotice.replace("{minutes}", String(Math.ceil(policy.userQuietMs / 6e4))));
     else if (manual === "watch_failed") this.notice.show(watchNotice);
     else this.notice.hide();
   }
@@ -49767,7 +49832,7 @@ var Sessions = class {
         if (presence.failed) presence.restart();
         if (presence.failed) throw new StopError("user_active", "the user still cannot be detected");
         try {
-          await gate.connect();
+          await gate.connect({ byUser: true });
           check2();
         } catch (error62) {
           await gate.disconnect();
@@ -49912,6 +49977,8 @@ var Sessions = class {
     const network = await this.askNetwork(request2.mode, signal);
     signal.throwIfAborted();
     if (!network || network.operator !== config2.homeOperator) throw this.refuse("forbidden", "network", "the internet connection is not the one of the home, or could not be confirmed");
+    const { obstacle } = this.gate;
+    if (obstacle) throw this.refuse("moved", "screen", obstacle);
     const isNew = !this.gate.connected;
     if (isNew) await this.reconnect(signal);
     if (!site3.simulated && !site3.general && !this.gate.trusted) throw this.refuse("forbidden", "chrome-check", "Chrome did not pass the self-check");
@@ -49955,17 +50022,20 @@ var Sessions = class {
       over.abort();
     }
   }
-  /** Chrome was closed or restarted, as after a manual intervention, so earlier decisions are no longer valid. That includes the request that is waiting for it. */
+  /** Chrome was closed or restarted, as after a manual intervention, so earlier decisions are no longer valid. That includes the request that is waiting for it. The first time, nobody can have used it. */
   async reconnect(signal) {
+    const isFirst = !this.gate.tried;
     try {
       const facts = await this.gate.connect();
       signal.throwIfAborted();
-      this.validSince = this.store.increment("epoch");
-      this.journal.epoch = this.validSince;
+      const epoch2 = this.store.increment("epoch");
+      if (!isFirst) this.validSince = epoch2;
+      this.journal.epoch = epoch2;
       this.journal.append("service_start", { ...facts, policy: policyFacts(this.config) });
     } catch (error62) {
       await this.gate.disconnect();
       signal.throwIfAborted();
+      if (error62 instanceof StopError) throw error62;
       throw new StopError("session_expired", `there is no connection to Chrome (${error62 instanceof Error ? error62.message : String(error62)})`);
     }
   }
@@ -50264,6 +50334,1062 @@ var SimulatedNotice = class {
   }
 };
 
+// src/windows/machine.ts
+var import_node_path8 = require("node:path");
+var import_node_worker_threads3 = require("node:worker_threads");
+
+// src/windows/shared.ts
+var Slot = {
+  /** The watch works: 0 while it starts, `READY`, or `FAILED`. */
+  Watch: 0,
+  /** The same for the notice. */
+  Notice: 1,
+  WatchThread: 2,
+  NoticeThread: 3,
+  /** The user did something that the service has not dealt with yet. Nothing is sent meanwhile. */
+  Pending: 4,
+  /** The value that the service puts on its own events. */
+  Mark: 5,
+  /** How many events of the service the watch saw. */
+  Seen: 6,
+  /** The time that Windows gave to the last of them. */
+  SeenAt: 7,
+  /** A release that Windows refused, to be tried again. */
+  Unreleased: 8,
+  /** The button of the mouse that is held by the service. */
+  Button: 9,
+  /** The first of `KEYS` slots with the scan codes of the keys that are held by the service. */
+  Keys: 10
+};
+var KEYS2 = 8;
+var SLOTS = Slot.Keys + KEYS2;
+var READY = 1;
+var FAILED = 2;
+var ThreadMessage = { Quit: 18, Release: 32769, Show: 32770, Hide: 32771 };
+var NOTICE_LENGTH = 1e3;
+function createShared() {
+  return { slots: new Int32Array(new SharedArrayBuffer(SLOTS * 4)), text: new Uint16Array(new SharedArrayBuffer((NOTICE_LENGTH + 1) * 2)) };
+}
+function writeText({ text }, value) {
+  text.fill(0);
+  for (let index = 0; index < Math.min(value.length, NOTICE_LENGTH); index += 1) text[index] = value.charCodeAt(index);
+}
+function readText({ text }) {
+  return String.fromCharCode(...text.subarray(0, text.indexOf(0)));
+}
+
+// src/windows/send.ts
+var Mouse = { Move: 1, LeftDown: 2, LeftUp: 4, RightDown: 8, RightUp: 16, Wheel: 2048, AllScreens: 16384, Absolute: 32768 };
+var Key = { Extended: 1, Up: 2, Unicode: 4, Scan: 8 };
+var moveTo = ({ x, y }) => ({ mouse: { flags: Mouse.Move | Mouse.Absolute | Mouse.AllScreens, x, y } });
+var PRIMARY = { left: 1, right: 2 };
+var buttonDown = (button) => ({ mouse: { flags: button === PRIMARY.right ? Mouse.RightDown : Mouse.LeftDown } });
+var buttonUp = (button) => ({ mouse: { flags: button === PRIMARY.right ? Mouse.RightUp : Mouse.LeftUp } });
+var turnWheel = (amount) => ({ mouse: { flags: Mouse.Wheel, data: amount } });
+var keyDown = (scan) => ({ key: { scan: scan & 255, flags: Key.Scan | (scan > 255 ? Key.Extended : 0) } });
+var keyUp = (scan) => ({ key: { scan: scan & 255, flags: Key.Scan | Key.Up | (scan > 255 ? Key.Extended : 0) } });
+var unicode = (character) => Array.from({ length: character.length }, (_, index) => character.charCodeAt(index)).flatMap((unit) => [Key.Unicode, Key.Unicode | Key.Up].map((flags2) => ({ key: { scan: unit, flags: flags2 } })));
+function releaseSlot({ slots }, slot, send) {
+  const held = Atomics.exchange(slots, slot, 0);
+  if (held === 0) return;
+  if (send([slot === Slot.Button ? buttonUp(held) : keyUp(held)])) return;
+  Atomics.store(slots, slot, held);
+  Atomics.store(slots, Slot.Unreleased, 1);
+}
+function releaseAll(shared3, send) {
+  releaseSlot(shared3, Slot.Button, send);
+  releaseKeys(shared3, send);
+}
+function releaseKeys(shared3, send) {
+  for (let index = KEYS2 - 1; index >= 0; index -= 1) releaseSlot(shared3, Slot.Keys + index, send);
+}
+
+// src/windows/koffi.ts
+var import_node_module = require("node:module");
+var import_node_path7 = require("node:path");
+var import_node_url = require("node:url");
+var KOFFI = "koffi@3.5.1";
+var PROGRAM = typeof __filename === "string" ? __filename : (0, import_node_url.fileURLToPath)("");
+function loadKoffi() {
+  try {
+    return (0, import_node_module.createRequire)(PROGRAM)("koffi");
+  } catch (cause) {
+    if (cause.code !== "MODULE_NOT_FOUND") throw cause;
+    throw new Error(`the input of Windows needs the package koffi. Install it with: npm install --prefix "${(0, import_node_path7.dirname)(PROGRAM)}" --ignore-scripts ${KOFFI}`, { cause });
+  }
+}
+
+// src/windows/win32.ts
+var declared = null;
+function win32() {
+  declared ??= declare();
+  return declared;
+}
+var WINDOW_TEXT = 13;
+var PER_MONITOR_AWARE = -4;
+var ANSWER_MS2 = 500;
+var NEAREST = 2;
+function required2(what, ok) {
+  if (!ok) throw new Error(`Windows refused ${what}`);
+}
+function rectOf(read2, hwnd) {
+  const rect = { left: 0, top: 0, right: 0, bottom: 0 };
+  return read2(hwnd, rect) ? { x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top } : null;
+}
+function list(enumerate) {
+  const found = [];
+  enumerate((hwnd) => (found.push(hwnd), 1));
+  return found;
+}
+function declare() {
+  const koffi = loadKoffi();
+  const user32 = koffi.load("user32.dll");
+  const kernel32 = koffi.load("kernel32.dll");
+  const gdi32 = koffi.load("gdi32.dll");
+  const winmm = koffi.load("winmm.dll");
+  const POINT = koffi.struct("POINT", { x: "long", y: "long" });
+  koffi.struct("RECT", { left: "long", top: "long", right: "long", bottom: "long" });
+  koffi.struct("MSG", { hwnd: "intptr_t", message: "uint32_t", wParam: "uintptr_t", lParam: "intptr_t", time: "uint32_t", pt: POINT, private: "uint32_t" });
+  koffi.struct("LASTINPUTINFO", { cbSize: "uint32_t", dwTime: "uint32_t" });
+  const mouseInput = koffi.struct("MOUSEINPUT", { dx: "long", dy: "long", mouseData: "int32_t", dwFlags: "uint32_t", time: "uint32_t", dwExtraInfo: "uintptr_t" });
+  const keyInput = koffi.struct("KEYBDINPUT", { wVk: "uint16_t", wScan: "uint16_t", dwFlags: "uint32_t", time: "uint32_t", dwExtraInfo: "uintptr_t" });
+  const INPUT = koffi.struct("INPUT", { type: "uint32_t", u: koffi.union("INPUT_UNION", { mi: mouseInput, ki: keyInput }) });
+  const keyEvent = koffi.struct("KBDLLHOOKSTRUCT", { vkCode: "uint32_t", scanCode: "uint32_t", flags: "uint32_t", time: "uint32_t", dwExtraInfo: "uintptr_t" });
+  const mouseEvent = koffi.struct("MSLLHOOKSTRUCT", { pt: POINT, mouseData: "uint32_t", flags: "uint32_t", time: "uint32_t", dwExtraInfo: "uintptr_t" });
+  const hookPointer = koffi.pointer(koffi.proto("intptr_t __stdcall HOOKPROC(int code, uintptr_t wParam, void *lParam)"));
+  koffi.proto("int __stdcall ENUMPROC(intptr_t hwnd, intptr_t lParam)");
+  const SendInput = user32.func("uint32_t __stdcall SendInput(uint32_t n, const INPUT *inputs, int size)");
+  const SetWindowsHookExW = user32.func("intptr_t __stdcall SetWindowsHookExW(int id, HOOKPROC *proc, intptr_t module, uint32_t thread)");
+  const UnhookWindowsHookEx = user32.func("int __stdcall UnhookWindowsHookEx(intptr_t hook)");
+  const CallNextHookEx = user32.func("intptr_t __stdcall CallNextHookEx(intptr_t hook, int code, uintptr_t wParam, void *lParam)");
+  const SetThreadDpiAwarenessContext = user32.func("intptr_t __stdcall SetThreadDpiAwarenessContext(intptr_t context)");
+  const GetLastInputInfo = user32.func("int __stdcall GetLastInputInfo(_Inout_ LASTINPUTINFO *info)");
+  const GetCursorPos = user32.func("int __stdcall GetCursorPos(_Out_ POINT *point)");
+  const MonitorFromWindow = user32.func("intptr_t __stdcall MonitorFromWindow(intptr_t hwnd, uint32_t otherwise)");
+  const GetMonitorInfoW = user32.func("int __stdcall GetMonitorInfoW(intptr_t monitor, void *info)");
+  const GetWindowRect = user32.func("int __stdcall GetWindowRect(intptr_t hwnd, _Out_ RECT *rect)");
+  const GetClientRect = user32.func("int __stdcall GetClientRect(intptr_t hwnd, _Out_ RECT *rect)");
+  const ClientToScreen = user32.func("int __stdcall ClientToScreen(intptr_t hwnd, _Inout_ POINT *point)");
+  const GetWindowThreadProcessId = user32.func("uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)");
+  const EnumWindows = user32.func("int __stdcall EnumWindows(ENUMPROC *callback, intptr_t data)");
+  const EnumChildWindows = user32.func("int __stdcall EnumChildWindows(intptr_t parent, ENUMPROC *callback, intptr_t data)");
+  const GetClassNameW = user32.func("int __stdcall GetClassNameW(intptr_t hwnd, _Out_ uint16_t *text, int length)");
+  const ToUnicodeEx = user32.func("int __stdcall ToUnicodeEx(uint32_t key, uint32_t scan, const uint8_t *state, _Out_ uint16_t *text, int length, uint32_t flags, intptr_t layout)");
+  const SendMessageForText = user32.func("intptr_t __stdcall SendMessageTimeoutW(intptr_t hwnd, uint32_t message, uintptr_t length, _Out_ uint16_t *text, uint32_t flags, uint32_t ms, _Out_ uintptr_t *result)");
+  const SendMessageTimeoutW = user32.func("SendMessageTimeoutW", "intptr_t", ["intptr_t", "uint32_t", "uintptr_t", "intptr_t", "uint32_t", "uint32_t", koffi.out("uintptr_t *")]);
+  const ProcessIdToSessionId = kernel32.func("int __stdcall ProcessIdToSessionId(uint32_t pid, _Out_ uint32_t *session)");
+  const GetTickCount = kernel32.func("uint32_t __stdcall GetTickCount()");
+  const GetAsyncKeyState = user32.func("int16_t __stdcall GetAsyncKeyState(int key)");
+  const inputSize = koffi.sizeof(INPUT);
+  const lastInputTick = () => {
+    const info = { cbSize: 8, dwTime: 0 };
+    required2("the time of the last input", GetLastInputInfo(info));
+    return info.dwTime;
+  };
+  return {
+    /** The calling thread sees physical pixels, whatever the scale of each screen. */
+    usePhysicalPixels: () => required2("physical pixels", SetThreadDpiAwarenessContext(PER_MONITOR_AWARE)),
+    send(events, mark) {
+      const inputs = events.map(
+        (event) => "mouse" in event ? { type: 0, u: { mi: { dx: event.mouse.x ?? 0, dy: event.mouse.y ?? 0, mouseData: event.mouse.data ?? 0, dwFlags: event.mouse.flags, time: 0, dwExtraInfo: mark } } } : { type: 1, u: { ki: { wVk: 0, wScan: event.key.scan, dwFlags: event.key.flags, time: 0, dwExtraInfo: mark } } }
+      );
+      return SendInput(inputs.length, inputs, inputSize) === inputs.length;
+    },
+    /** Calls the listener with every event of the machine; when it returns true, the event goes no further. */
+    hook(id3, listener) {
+      const layout = id3 === 13 ? keyEvent : mouseEvent;
+      const callback = koffi.register((code, message, data) => {
+        if (code === 0 && listener(message, koffi.decode(data, layout))) return 1;
+        return CallNextHookEx(0, code, message, data);
+      }, hookPointer);
+      const handle = SetWindowsHookExW(id3, callback, 0, 0);
+      required2("the watch of the mouse and the keyboard", handle);
+      return () => void UnhookWindowsHookEx(handle);
+    },
+    lastInputTick,
+    idleMs: () => GetTickCount() - lastInputTick() >>> 0,
+    isDown: (virtualKey) => (GetAsyncKeyState(virtualKey) & 32768) !== 0,
+    cursor() {
+      const point2 = { x: 0, y: 0 };
+      required2("the position of the pointer", GetCursorPos(point2));
+      return point2;
+    },
+    frameOf: (hwnd) => rectOf(GetWindowRect, hwnd),
+    /** The inside of a window, on the screen. */
+    insideOf(hwnd) {
+      const rect = rectOf(GetClientRect, hwnd);
+      const origin = { x: 0, y: 0 };
+      return rect && ClientToScreen(hwnd, origin) ? { ...rect, ...origin } : null;
+    },
+    ownerOf(hwnd) {
+      const pid = [0];
+      const thread = GetWindowThreadProcessId(hwnd, pid);
+      return { thread, pid: pid[0] };
+    },
+    /** The area of the screen that has most of a window, with the taskbar. */
+    screenOf(hwnd) {
+      const info = Buffer.alloc(40);
+      info.writeUInt32LE(info.length);
+      if (!GetMonitorInfoW(MonitorFromWindow(hwnd, NEAREST), info)) return null;
+      const [left, top, right, bottom] = [4, 8, 12, 16].map((offset) => info.readInt32LE(offset));
+      return { x: left, y: top, width: right - left, height: bottom - top };
+    },
+    windows: () => list((callback) => EnumWindows(callback, 0)),
+    children: (parent) => list((callback) => EnumChildWindows(parent, callback, 0)),
+    classOf(hwnd) {
+      const text = new Uint16Array(256);
+      return String.fromCharCode(...text.subarray(0, GetClassNameW(hwnd, text, text.length)));
+    },
+    /** The text of a control, also in another process. */
+    textOf(hwnd) {
+      const text = new Uint16Array(2048);
+      const length = [0];
+      return SendMessageForText(hwnd, WINDOW_TEXT, text.length, text, 2, ANSWER_MS2, length) ? String.fromCharCode(...text.subarray(0, Number(length[0]))) : "";
+    },
+    /** Asks a window something, but not for longer than it takes a working one to answer. */
+    ask(hwnd, message, position) {
+      const result = [0];
+      const packed = (position.y & 65535) << 16 | position.x & 65535;
+      return SendMessageTimeoutW(hwnd, message, 0, packed, 2, ANSWER_MS2, result) ? Number(result[0]) : null;
+    },
+    write(virtualKey, scan, state, layout) {
+      const text = new Uint16Array(8);
+      const count = ToUnicodeEx(virtualKey, scan & 255, state, text, text.length, 0, layout);
+      return { count, text: String.fromCharCode(...text.subarray(0, Math.abs(count))) };
+    },
+    session() {
+      const session = [0];
+      required2("the number of the session", ProcessIdToSessionId(process.pid, session));
+      return session[0];
+    },
+    GetForegroundWindow: user32.func("intptr_t __stdcall GetForegroundWindow()"),
+    GetAncestor: user32.func("intptr_t __stdcall GetAncestor(intptr_t hwnd, uint32_t flags)"),
+    GetWindow: user32.func("intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t which)"),
+    WindowFromPoint: user32.func("intptr_t __stdcall WindowFromPoint(POINT point)"),
+    IsWindowVisible: user32.func("int __stdcall IsWindowVisible(intptr_t hwnd)"),
+    IsZoomed: user32.func("int __stdcall IsZoomed(intptr_t hwnd)"),
+    GetWindowLongW: user32.func("int32_t __stdcall GetWindowLongW(intptr_t hwnd, int index)"),
+    IsIconic: user32.func("int __stdcall IsIconic(intptr_t hwnd)"),
+    GetDpiForWindow: user32.func("uint32_t __stdcall GetDpiForWindow(intptr_t hwnd)"),
+    GetDlgCtrlID: user32.func("int __stdcall GetDlgCtrlID(intptr_t hwnd)"),
+    GetSystemMetrics: user32.func("int __stdcall GetSystemMetrics(int index)"),
+    GetKeyboardLayout: user32.func("intptr_t __stdcall GetKeyboardLayout(uint32_t thread)"),
+    GetKeyState: user32.func("int16_t __stdcall GetKeyState(int key)"),
+    MapVirtualKeyExW: user32.func("uint32_t __stdcall MapVirtualKeyExW(uint32_t code, uint32_t type, intptr_t layout)"),
+    ShowWindowAsync: user32.func("int __stdcall ShowWindowAsync(intptr_t hwnd, int how)"),
+    ShowWindow: user32.func("int __stdcall ShowWindow(intptr_t hwnd, int how)"),
+    PostMessageW: user32.func("int __stdcall PostMessageW(intptr_t hwnd, uint32_t message, uintptr_t w, intptr_t l)"),
+    SendMessageW: user32.func("intptr_t __stdcall SendMessageW(intptr_t hwnd, uint32_t message, uintptr_t w, intptr_t l)"),
+    CreateWindowExW: user32.func("intptr_t __stdcall CreateWindowExW(uint32_t extended, str16 class, str16 title, uint32_t style, int x, int y, int width, int height, intptr_t parent, intptr_t menu, intptr_t instance, intptr_t data)"),
+    SetWindowTextW: user32.func("int __stdcall SetWindowTextW(intptr_t hwnd, str16 text)"),
+    SetWindowPos: user32.func("int __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int width, int height, uint32_t flags)"),
+    SetLayeredWindowAttributes: user32.func("int __stdcall SetLayeredWindowAttributes(intptr_t hwnd, uint32_t key, uint8_t alpha, uint32_t flags)"),
+    CreateFontW: gdi32.func("intptr_t __stdcall CreateFontW(int height, int width, int escapement, int orientation, int weight, uint32_t italic, uint32_t underline, uint32_t strike, uint32_t charset, uint32_t output, uint32_t clip, uint32_t quality, uint32_t pitch, str16 face)"),
+    DeleteObject: gdi32.func("int __stdcall DeleteObject(intptr_t object)"),
+    SetTimer: user32.func("uintptr_t __stdcall SetTimer(intptr_t hwnd, uintptr_t id, uint32_t ms, void *callback)"),
+    GetMessageW: user32.func("int __stdcall GetMessageW(_Out_ MSG *message, intptr_t hwnd, uint32_t from, uint32_t to)"),
+    TranslateMessage: user32.func("int __stdcall TranslateMessage(const MSG *message)"),
+    DispatchMessageW: user32.func("intptr_t __stdcall DispatchMessageW(const MSG *message)"),
+    PostThreadMessageW: user32.func("int __stdcall PostThreadMessageW(uint32_t thread, uint32_t message, uintptr_t w, intptr_t l)"),
+    GetCurrentThreadId: kernel32.func("uint32_t __stdcall GetCurrentThreadId()"),
+    timeBeginPeriod: winmm.func("uint32_t __stdcall timeBeginPeriod(uint32_t ms)")
+  };
+}
+
+// src/windows/desktop.ts
+var PAGE_AREA = "Chrome_RenderWidgetHostHWND";
+var CHROME = "Chrome_WidgetWin_1";
+var DIALOG = "#32770";
+var NAME_BOX = 1148;
+var HIT_TEST = 132;
+var TITLE_BAR = 2;
+var CLOSE = 16;
+var OWNER = 4;
+var ROOT = 2;
+var RESTORE = 9;
+var [TOPMOST, NOT_TOPMOST] = [-1, -2];
+var ONLY_ORDER = 1 | 2 | 16 | 16384;
+var STYLE = -16;
+var CAPTION = 12582912;
+var DESKTOPS = ["Progman", "WorkerW"];
+var SWAPPED = 23;
+var CAPS_LOCK = 20;
+var only = (found) => found[0] ?? null;
+function windowsDesktop() {
+  const w = win32();
+  const allAreasOf = (window2) => w.children(window2).filter((child) => w.classOf(child) === PAGE_AREA);
+  const areasOf = (window2) => allAreasOf(window2).filter((child) => w.IsWindowVisible(child));
+  const rootAt = (point2) => w.GetAncestor(w.WindowFromPoint(point2), ROOT);
+  const isFullScreen = (window2) => {
+    const [frame, screen] = [w.frameOf(window2), w.screenOf(window2)];
+    if (!frame || !screen || DESKTOPS.includes(w.classOf(window2))) return false;
+    if (w.IsZoomed(window2) && (w.GetWindowLongW(window2, STYLE) & CAPTION) === CAPTION) return false;
+    return frame.x <= screen.x && frame.y <= screen.y && frame.x + frame.width >= screen.x + screen.width && frame.y + frame.height >= screen.y + screen.height;
+  };
+  return {
+    send: (events, mark) => w.send(events, mark),
+    lastInputTick: () => w.lastInputTick(),
+    cursor: () => w.cursor(),
+    screen: () => ({ x: w.GetSystemMetrics(76), y: w.GetSystemMetrics(77), width: w.GetSystemMetrics(78), height: w.GetSystemMetrics(79) }),
+    primaryButton: () => w.GetSystemMetrics(SWAPPED) ? PRIMARY.right : PRIMARY.left,
+    foreground: () => w.GetForegroundWindow(),
+    windowAt: rootAt,
+    pageWindows: (pid) => w.windows().filter((window2) => w.IsWindowVisible(window2) && w.ownerOf(window2).pid === pid && w.classOf(window2) === CHROME && allAreasOf(window2).length > 0),
+    pageAreas: (window2) => areasOf(window2).map((area) => w.insideOf(area)).filter((area) => area !== null),
+    frameOf: (window2) => w.frameOf(window2),
+    scaleOf: (window2) => w.GetDpiForWindow(window2) / 96,
+    isMinimised: (window2) => w.IsIconic(window2) !== 0,
+    restore: (window2) => void w.ShowWindowAsync(window2, RESTORE),
+    raise(window2) {
+      for (const place of [TOPMOST, NOT_TOPMOST]) w.SetWindowPos(window2, place, 0, 0, 0, 0, ONLY_ORDER);
+    },
+    isFullScreenInFront(window2) {
+      const main2 = { x: 0, y: 0, width: w.GetSystemMetrics(0), height: w.GetSystemMetrics(1) };
+      const frame = window2 === null ? main2 : w.IsIconic(window2) ? w.screenOf(window2) : w.frameOf(window2);
+      const there = frame ? rootAt({ x: Math.round(frame.x + frame.width / 2), y: Math.round(frame.y + frame.height / 2) }) : 0;
+      return [w.GetForegroundWindow(), there].some((one) => one !== 0 && one !== window2 && isFullScreen(one));
+    },
+    emptyTitle(window2) {
+      const frame = w.frameOf(window2);
+      if (!frame) return null;
+      const y = frame.y + Math.round(18 * w.GetDpiForWindow(window2) / 96);
+      for (let part2 = 0.9; part2 > 0.1; part2 -= 0.02) {
+        const point2 = { x: Math.round(frame.x + frame.width * part2), y };
+        if (rootAt(point2) === window2 && w.ask(window2, HIT_TEST, point2) === TITLE_BAR) return point2;
+      }
+      return null;
+    },
+    layout: () => w.GetKeyboardLayout(w.ownerOf(w.GetForegroundWindow()).thread),
+    capsLock: () => (w.GetKeyState(CAPS_LOCK) & 1) === 1,
+    fileWindow: (owner) => only(w.windows().filter((window2) => w.IsWindowVisible(window2) && w.classOf(window2) === DIALOG && w.GetWindow(window2, OWNER) === owner)),
+    fileNameBox: (window2) => only(w.children(window2).filter((child) => w.classOf(child) === "Edit" && w.GetDlgCtrlID(child) === NAME_BOX)),
+    textOf: (control2) => w.textOf(control2),
+    addressOf: (window2) => w.children(window2).filter((child) => w.classOf(child) === "ToolbarWindow32").map((child) => w.textOf(child)).filter(Boolean),
+    isOpen: (window2) => w.IsWindowVisible(window2) !== 0,
+    close: (window2) => void w.PostMessageW(window2, CLOSE, 0, 0),
+    scanOf: (virtualKey, layout) => w.MapVirtualKeyExW(virtualKey, 4, layout),
+    write: (virtualKey, scan, state, layout) => w.write(virtualKey, scan, state, layout)
+  };
+}
+
+// src/windows/input.ts
+var import_win322 = require("node:path/win32");
+
+// src/windows/geometry.ts
+function toScreen({ area, scale }, { x, y }) {
+  return { x: Math.round(area.x + x * scale), y: Math.round(area.y + y * scale) };
+}
+var round3 = (value) => Math.round(value * 100) / 100;
+function toPage({ area, scale }, { x, y }) {
+  return { x: round3((x - area.x) / scale), y: round3((y - area.y) / scale) };
+}
+var samePlace = (a, b) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+var part = (value, start, size) => Math.floor((value - start + 0.5) * 65536 / size);
+function absolute(point2, screen) {
+  return { x: part(point2.x, screen.x, screen.width), y: part(point2.y, screen.y, screen.height) };
+}
+
+// src/windows/keyboard.ts
+var Scan = { Escape: 1, Tab: 15, Enter: 28, Ctrl: 29, Shift: 42, AltGr: 57400, Up: 57416, Down: 57424, Delete: 57427 };
+var VK = { Shift: 16, Control: 17, Alt: 18, CapsLock: 20, Space: 32 };
+var VK_A = 65;
+var range2 = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+var WRITING = [VK.Space, ...range2(48, 57), ...range2(65, 90), ...range2(186, 192), ...range2(219, 223), 226];
+var Keyboard = class {
+  layouts;
+  known = /* @__PURE__ */ new Map();
+  constructor(layouts) {
+    this.layouts = layouts;
+  }
+  /** The keys that write a character, or null when the layout has none for it. */
+  strokesFor(character, layout, capsLock) {
+    const key2 = `${layout} ${capsLock}`;
+    const map2 = this.known.get(key2) ?? this.explore(layout, capsLock);
+    this.known.set(key2, map2);
+    return map2.get(character.normalize("NFC")) ?? null;
+  }
+  explore(layout, capsLock) {
+    const found = /* @__PURE__ */ new Map();
+    const press = (virtualKey, { scan, shift, altGr }) => {
+      const state = new Uint8Array(256);
+      if (shift) state[VK.Shift] = 128;
+      if (altGr) state[VK.Control] = state[VK.Alt] = 128;
+      if (capsLock) state[VK.CapsLock] = 1;
+      return this.layouts.write(virtualKey, scan, state, layout);
+    };
+    const space = { scan: this.layouts.scanOf(VK.Space, layout), shift: false, altGr: false };
+    const dead = [];
+    const plain2 = [];
+    for (const altGr of [false, true]) {
+      for (const shift of [false, true]) {
+        for (const virtualKey of WRITING) {
+          const scan = this.layouts.scanOf(virtualKey, layout);
+          if (scan === 0) continue;
+          const stroke = { scan, shift, altGr };
+          const { count, text } = press(virtualKey, stroke);
+          if (count < 0) {
+            dead.push([virtualKey, stroke]);
+            press(VK.Space, space);
+          } else if (count === 1 && text >= " ") {
+            plain2.push([virtualKey, stroke]);
+            if (!found.has(text)) found.set(text, [stroke]);
+          }
+        }
+      }
+    }
+    for (const [deadKey, first] of dead) {
+      for (const [virtualKey, second] of plain2) {
+        press(deadKey, first);
+        const { count, text } = press(virtualKey, second);
+        if (count === 1 && !found.has(text)) found.set(text, [first, second]);
+      }
+    }
+    return found;
+  }
+};
+
+// src/windows/input.ts
+var NOTCH = { units: 120, pixels: 100 };
+var FIRST_STEP = 40;
+var WINDOW_MS = { open: 8e3, other: 5e3, raise: 2e3 };
+var NAME_BOX_LIMIT = 255;
+var REFUSED = "Windows refused the input, as it does while a window with more privileges has the focus";
+var USER_ACTED = "the user is using the machine";
+var isSame = (one, other) => one.x === other.x && one.y === other.y;
+var KEY = {
+  Tab: { scan: Scan.Tab },
+  Escape: { scan: Scan.Escape },
+  ArrowDown: { scan: Scan.Down },
+  ArrowUp: { scan: Scan.Up },
+  Delete: { scan: Scan.Delete },
+  ShiftEnter: { scan: Scan.Enter, shift: true }
+};
+var WindowsInput = class {
+  kind = "windows";
+  channel;
+  desktop;
+  watch;
+  mark;
+  keyboard;
+  /** The window of the tab, once it is known. */
+  window = null;
+  /** Where the page was the last time that it was measured. */
+  geometry = null;
+  /** Chrome was asked to show the tab in that window. */
+  isShown = false;
+  /** Where the pointer was confirmed. */
+  confirmed = null;
+  /** The time that Windows gave to the last event of the service in this session. */
+  last = null;
+  constructor(channel, desktop, watch2, mark) {
+    this.channel = channel;
+    this.desktop = desktop;
+    this.watch = watch2;
+    this.mark = mark;
+    this.keyboard = new Keyboard(desktop);
+  }
+  accepts() {
+    return true;
+  }
+  obstacle() {
+    const { desktop, window: window2 } = this;
+    if (window2 !== null && desktop.foreground() === window2) return null;
+    return desktop.isFullScreenInFront(window2) ? "a window occupies the whole screen, and the window of Chrome would cover it" : null;
+  }
+  async position() {
+    this.window ??= await this.findWindow();
+    if (this.desktop.isMinimised(this.window) || this.desktop.pageAreas(this.window).length === 0) return null;
+    return toPage(await this.measure(), this.desktop.cursor());
+  }
+  async move(context2, path) {
+    this.confirmed = null;
+    const geometry = await this.bringToFront(context2);
+    const from = toPage(geometry, this.desktop.cursor());
+    const [first] = path;
+    const back = first && Math.hypot(first.x - from.x, first.y - from.y) > FIRST_STEP ? planPath(from, first, context2.random) : [];
+    await this.follow(context2, [...back, ...path].map((point2) => ({ ...toScreen(geometry, point2), wait: point2.wait })), () => this.requireFocus(geometry));
+  }
+  async confirm(_context, at) {
+    const geometry = await this.measure();
+    this.requireFocus(geometry);
+    const point2 = toScreen(geometry, at);
+    this.requirePointer(geometry, point2);
+    this.confirmed = point2;
+  }
+  press(context2) {
+    context2.guard();
+    const { geometry, confirmed } = this;
+    if (!geometry || !confirmed) throw new Error("nothing can be pressed before confirming where the pointer is");
+    this.confirmed = null;
+    this.requireFocus(geometry);
+    this.requirePointer(geometry, confirmed);
+    this.hold(Slot.Button, this.desktop.primaryButton(), buttonDown);
+    return Promise.resolve();
+  }
+  release() {
+    releaseAll(this.watch.shared, this.send);
+    return Promise.resolve();
+  }
+  async wheel(context2, deltaY) {
+    const at = this.desktop.cursor();
+    const geometry = await this.bringToFront(context2);
+    if (!isSame(this.desktop.cursor(), at)) await this.follow(context2, this.pathTo(context2, at), () => this.requireFocus(geometry));
+    context2.guard();
+    this.requireFocus(geometry);
+    this.requirePointer(geometry, this.desktop.cursor());
+    this.emit([turnWheel(-Math.round(deltaY * NOTCH.units / NOTCH.pixels))]);
+  }
+  async key(context2, key2) {
+    await this.focusForKeys(context2);
+    if (key2 === "SelectAll") return this.stroke(context2, this.desktop.scanOf(VK_A, this.desktop.layout()), [Scan.Ctrl]);
+    const { scan, shift } = KEY[key2];
+    return this.stroke(context2, scan, shift ? [Scan.Shift] : []);
+  }
+  /** The time that the keys stay down fits in the interval that the caller measures from one character to the next. */
+  async type(context2, character) {
+    await this.focusForKeys(context2);
+    await this.write(context2, character);
+  }
+  async chooseFiles(context2, open2, files) {
+    const folder = (0, import_win322.dirname)(files[0]);
+    const names = files.map((file2) => `"${(0, import_win322.basename)(file2)}"`).join(" ");
+    if (files.some((file2) => (0, import_win322.dirname)(file2) !== folder)) throw new StopError("unsupported", "two of the files have the same name, and the file window of Windows only accepts files of one folder");
+    if (names.length > NAME_BOX_LIMIT) throw new StopError("unsupported", `the names of the files have ${names.length} characters together, and the file window of Windows accepts ${NAME_BOX_LIMIT}; upload fewer at a time`);
+    if (folder.length > NAME_BOX_LIMIT) throw new StopError("unsupported", "the path of the folder with the files is too long for the file window of Windows");
+    const { window: window2 } = await this.measure();
+    const { desktop } = this;
+    await open2();
+    const fileWindow = await this.until(context2, "the file window did not open", WINDOW_MS.open, () => desktop.fileWindow(window2));
+    try {
+      await this.fillFileWindow(context2, fileWindow, folder, names);
+    } catch (error62) {
+      if (!(error62 instanceof StopError && error62.reason === "user_active")) desktop.close(fileWindow);
+      throw error62;
+    }
+    await this.until(context2, "Chrome did not get the focus back", WINDOW_MS.other, () => desktop.foreground() === window2);
+  }
+  async fillFileWindow(context2, fileWindow, folder, names) {
+    const { desktop } = this;
+    const focus = () => {
+      if (desktop.foreground() !== fileWindow) this.prevented("expect_failed", "the file window lost the focus");
+    };
+    await this.until(context2, "the file window did not get the focus", WINDOW_MS.other, () => desktop.foreground() === fileWindow);
+    const box = await this.until(context2, "the file window has no box for the name", WINDOW_MS.other, () => desktop.fileNameBox(fileWindow));
+    await context2.pause(between(context2.random, [250, 500]));
+    const fill = async (text) => {
+      if (desktop.textOf(box) !== "") await this.stroke(context2, desktop.scanOf(VK_A, desktop.layout()), [Scan.Ctrl], focus);
+      for (const character of text) {
+        await this.write(context2, character, focus);
+        await context2.pause(between(context2.random, [10, 40]));
+      }
+      await this.until(context2, "the file window did not receive the whole text", WINDOW_MS.other, () => desktop.textOf(box) === text);
+    };
+    const isThere = () => desktop.addressOf(fileWindow).some((address) => address.endsWith(` ${folder}`));
+    if (!isThere()) {
+      await fill(folder);
+      await this.stroke(context2, Scan.Enter, [], focus);
+      await this.until(context2, "the file window did not enter the folder of the files", WINDOW_MS.other, isThere);
+      await context2.pause(between(context2.random, [150, 300]));
+    }
+    await fill(names);
+    await this.stroke(context2, Scan.Enter, [], focus);
+    await this.until(context2, "the file window did not close", WINDOW_MS.other, () => !desktop.isOpen(fileWindow));
+  }
+  async navigate(context2, url2) {
+    context2.guard();
+    await this.channel.send("Page.navigate", { url: url2 });
+  }
+  async back(context2, entry) {
+    context2.guard();
+    await this.channel.send("Page.navigateToHistoryEntry", { entryId: entry.id });
+  }
+  reset() {
+    this.window = null;
+    this.isShown = false;
+    this.geometry = null;
+    this.confirmed = null;
+    this.last = null;
+  }
+  // The window
+  /** Finds the page on the screen. Windows knows its exact area, so the bars of Chrome need no special treatment. */
+  async measure() {
+    const { desktop } = this;
+    this.window ??= await this.findWindow();
+    const { window: window2 } = this;
+    if (desktop.isMinimised(window2)) return this.unavailable("it is minimised");
+    if (this.geometry && this.isHolding() && !this.isWhereItWas(this.geometry)) return this.unavailable("it moved, or the screen changed");
+    const { layoutViewport, cssLayoutViewport } = await this.channel.measure();
+    const { clientWidth, clientHeight } = layoutViewport;
+    const areas = desktop.pageAreas(window2).filter(({ width, height }) => Math.abs(width - clientWidth) <= 40 && Math.abs(height - clientHeight) <= 40);
+    const frame = desktop.frameOf(window2);
+    if (areas.length !== 1 || !frame) return this.unavailable("the page is not visible in it");
+    this.geometry = { window: window2, frame, screen: desktop.screen(), area: areas[0], scale: clientWidth / cssLayoutViewport.clientWidth };
+    return this.geometry;
+  }
+  unavailable(why) {
+    return this.prevented("moved", `the window of Chrome cannot be used: ${why}`);
+  }
+  /** What prevents the input may be the work of the user, whose touch takes the focus before the watch notices it. */
+  prevented(reason, detail) {
+    this.compareTimes();
+    if (this.watch.userActed()) throw new StopError("user_active", USER_ACTED);
+    throw new StopError(reason, detail);
+  }
+  async findWindow() {
+    const { desktop } = this;
+    const windows = desktop.pageWindows(await this.channel.browserProcess());
+    if (windows.length === 1) return windows[0];
+    if (windows.length === 0) return this.unavailable("it is not on the screen, and the input of Windows needs a visible one");
+    const bounds = await this.channel.bounds();
+    const same = windows.filter((window2) => {
+      const frame = desktop.frameOf(window2);
+      const scale = desktop.scaleOf(window2);
+      return frame && ["x", "y", "width", "height"].every((side) => Math.abs(frame[side] / scale - bounds[side]) <= 2);
+    });
+    return same.length === 1 ? same[0] : this.unavailable("it has several windows, and the one with the page cannot be told from the others");
+  }
+  /**
+   * Puts the window of Chrome in front and gives it the focus. Windows refuses the focus to a program that does not have
+   * it, so this is done as a person would: by clicking an empty part of the title bar.
+   */
+  async bringToFront(context2) {
+    const { desktop } = this;
+    this.window ??= await this.findWindow();
+    const left = desktop.fileWindow(this.window);
+    if (left !== null) {
+      this.requireAway(context2);
+      desktop.close(left);
+      await this.until(context2, "a file window that was open did not close", WINDOW_MS.other, () => !desktop.isOpen(left));
+    }
+    const obstacle = this.isHolding() ? null : this.obstacle();
+    if (obstacle) return this.prevented("moved", obstacle);
+    if (!this.isShown) {
+      this.requireAway(context2);
+      await this.channel.send("Page.bringToFront", {});
+      this.isShown = true;
+    }
+    const { window: window2 } = this;
+    if (desktop.isMinimised(window2)) {
+      this.requireAway(context2);
+      desktop.restore(window2);
+      await this.until(context2, "the window of Chrome did not open again", WINDOW_MS.other, () => !desktop.isMinimised(window2));
+      await context2.wait(300);
+    }
+    if (desktop.foreground() === window2) return this.measure();
+    if (this.isHolding()) return this.unavailable("it lost the focus");
+    this.requireAway(context2);
+    desktop.raise(window2);
+    let title = desktop.emptyTitle(window2);
+    for (let waited = 0; !title && waited < WINDOW_MS.raise; waited += 50) {
+      await context2.wait(50);
+      context2.guard();
+      title = desktop.emptyTitle(window2);
+    }
+    const frame = desktop.frameOf(window2);
+    if (!title || !frame) return this.unavailable("it does not have the focus, and other windows cover its title bar");
+    const place = { window: window2, frame, screen: desktop.screen() };
+    const isStill = () => {
+      if (!this.isWhereItWas(place)) this.unavailable("it moved");
+    };
+    await this.follow(context2, this.pathTo(context2, title), isStill);
+    context2.guard();
+    isStill();
+    if (!isSame(desktop.cursor(), title)) return this.unavailable("the pointer is not where it was left");
+    if (desktop.windowAt(title) !== window2) return this.unavailable("another window covers its title bar");
+    this.hold(Slot.Button, desktop.primaryButton(), buttonDown);
+    await context2.pause(between(context2.random, [45, 130])).finally(() => this.release());
+    await this.until(context2, "the window of Chrome did not get the focus", WINDOW_MS.other, () => desktop.foreground() === window2);
+    await this.until(context2, "Chrome did not show the page again", WINDOW_MS.other, () => desktop.pageAreas(window2).length > 0);
+    return this.measure();
+  }
+  isWhereItWas({ window: window2, frame, screen }) {
+    const now = this.desktop.frameOf(window2);
+    return now !== null && samePlace(now, frame) && samePlace(this.desktop.screen(), screen);
+  }
+  requireFocus(geometry) {
+    if (this.desktop.foreground() !== geometry.window) this.unavailable("it lost the focus");
+    if (!this.isWhereItWas(geometry)) this.unavailable("it moved, or the screen changed");
+  }
+  /** Remote access may move the pointer when it connects, without any event. */
+  requirePointer({ window: window2, area }, at) {
+    const cursor = this.desktop.cursor();
+    if (!isSame(cursor, at)) this.prevented("moved", "the pointer is not where it was left");
+    const isInside3 = at.x >= area.x && at.y >= area.y && at.x < area.x + area.width && at.y < area.y + area.height;
+    if (!isInside3 || this.desktop.windowAt(at) !== window2) this.prevented("covered", "another window covers that part of the page");
+  }
+  async focusForKeys(context2) {
+    const geometry = this.geometry ?? await this.measure();
+    context2.guard();
+    this.requireFocus(geometry);
+  }
+  async until(context2, failure2, ms, ready) {
+    for (let waited = 0; ; waited += 30) {
+      context2.guard();
+      const found = ready();
+      if (found !== null && found !== false) return found;
+      if (waited >= ms) throw new StopError("expect_failed", failure2);
+      await context2.wait(30);
+    }
+  }
+  // Events
+  /** From where the pointer is to a point of the screen. */
+  pathTo(context2, to) {
+    return planPath(this.desktop.cursor(), to, context2.random).map(({ x, y, wait }) => ({ x: Math.round(x), y: Math.round(y), wait }));
+  }
+  async follow(context2, path, check2) {
+    let last = this.desktop.cursor();
+    for (const { x, y, wait } of path) {
+      await context2.pause(wait);
+      context2.guard();
+      check2();
+      if (x === last.x && y === last.y) continue;
+      this.emit([moveTo(absolute({ x, y }, this.desktop.screen()))], void 0, void 0, last);
+      last = { x, y };
+    }
+  }
+  /** One character: with the keys of the layout in use or, when it has none for it, whole and without a key. */
+  async write(context2, character, check2 = this.stillFocused) {
+    const strokes = this.keyboard.strokesFor(character, this.desktop.layout(), this.desktop.capsLock());
+    if (!strokes) {
+      context2.guard();
+      check2();
+      this.emit(unicode(character));
+      return;
+    }
+    for (const [index, { scan, shift, altGr }] of strokes.entries()) {
+      if (index > 0) await context2.pause(between(context2.random, [10, 25]));
+      await this.stroke(context2, scan, [...shift ? [Scan.Shift] : [], ...altGr ? [Scan.AltGr] : []], check2);
+    }
+  }
+  stillFocused = () => this.requireFocus(this.geometry);
+  async stroke(context2, scan, modifiers, check2 = this.stillFocused) {
+    const held = [];
+    try {
+      for (const key2 of [...modifiers, scan]) {
+        if (held.length > 0) await context2.pause(between(context2.random, [8, 20]));
+        context2.guard();
+        check2();
+        held.push(this.hold(this.freeKey(), key2, keyDown));
+      }
+      await context2.pause(between(context2.random, [20, 45]));
+    } finally {
+      for (const slot of held.toReversed()) releaseSlot(this.watch.shared, slot, this.send);
+    }
+  }
+  freeKey() {
+    const { slots } = this.watch.shared;
+    const index = Array.from({ length: KEYS2 }, (_, key2) => Slot.Keys + key2).find((slot) => Atomics.load(slots, slot) === 0);
+    if (index === void 0) throw new Error("too many keys are held");
+    return index;
+  }
+  isHolding() {
+    const { slots } = this.watch.shared;
+    return slots.subarray(Slot.Button, Slot.Keys + KEYS2).some((held) => held !== 0);
+  }
+  /** Presses something and returns its slot, from which any thread can release it. */
+  hold(slot, what, down) {
+    const { slots } = this.watch.shared;
+    this.emit([down(what)], () => Atomics.store(slots, slot, what), () => {
+      Atomics.store(slots, slot, what);
+      releaseSlot(this.watch.shared, slot, this.send);
+    });
+    return slot;
+  }
+  /** `from` is where a movement starts. */
+  emit(events, before = () => {
+  }, undo = () => {
+  }, from = null) {
+    const { slots } = this.watch.shared;
+    this.compareTimes();
+    this.requireNobody();
+    before();
+    const seen = Atomics.load(slots, Slot.Seen);
+    if (!this.send(events)) {
+      undo();
+      throw new StopError("moved", REFUSED);
+    }
+    if (Atomics.load(slots, Slot.Pending) === 1) undo();
+    this.requireNobody();
+    if ((Atomics.load(slots, Slot.Seen) - seen | 0) >= events.length) return;
+    this.requireNobody();
+    if (from && isSame(this.desktop.cursor(), from)) throw new StopError("moved", REFUSED);
+    this.watch.fail(new Error("the watch does not see the events of the service"));
+    throw new StopError("user_active", "the user can no longer be detected");
+  }
+  send = (events) => {
+    const { slots } = this.watch.shared;
+    this.compareTimes();
+    const seen = Atomics.load(slots, Slot.Seen);
+    const isSent = this.desktop.send(events, this.mark);
+    this.last = this.desktop.lastInputTick();
+    if (Atomics.load(slots, Slot.Seen) !== seen && Atomics.load(slots, Slot.SeenAt) !== (this.last | 0)) this.arrived();
+    return isSent;
+  };
+  /**
+   * Touch and pens do not reach the watch, and the events of the service would hide the time that they leave. Between
+   * two of its events nothing else changes that time, so any change comes from the user.
+   */
+  compareTimes() {
+    if (this.last !== null && this.desktop.lastInputTick() !== this.last) this.arrived();
+  }
+  /** It may be found by a release, after which nothing else asks, and the watch reports nothing new until somebody has dealt with it. */
+  arrived() {
+    Atomics.store(this.watch.shared.slots, Slot.Pending, 1);
+    setImmediate(() => this.watch.userActed());
+  }
+  /** Before changing any window. The guard only knows of a user that was already dealt with. */
+  requireAway(context2) {
+    context2.guard();
+    this.compareTimes();
+    this.requireNobody();
+  }
+  requireNobody() {
+    const { slots } = this.watch.shared;
+    if (this.watch.userActed()) throw new StopError("user_active", USER_ACTED);
+    if (Atomics.load(slots, Slot.Watch) !== READY) throw new StopError("user_active", "the user can no longer be detected");
+  }
+};
+
+// src/windows/thread.ts
+var import_node_worker_threads2 = require("node:worker_threads");
+
+// src/windows/notice-thread.ts
+var EXTENDED = 134217728 | 8 | 32 | 524288 | 128;
+var STYLE2 = 2155872257;
+var TIMER = 275;
+var SET_FONT = 48;
+var ABOVE_ALL = -1;
+var NO_ACTIVATE = 16;
+var [HIDDEN, SHOWN_WITHOUT_FOCUS] = [0, 4];
+var OPAQUE = { alpha: 240, byAlpha: 2 };
+var SIZE = { width: 900, height: 130, top: 24, font: 24, margin: 40 };
+function showNotices(shared3) {
+  const w = win32();
+  const { slots } = shared3;
+  const mark = Atomics.load(slots, Slot.Mark);
+  w.usePhysicalPixels();
+  const window2 = w.CreateWindowExW(EXTENDED, "STATIC", "", STYLE2, 0, 0, 100, 100, 0, 0, 0, 0);
+  if (!window2) throw new Error("Windows refused the window of the notice");
+  w.SetLayeredWindowAttributes(window2, 0, OPAQUE.alpha, OPAQUE.byAlpha);
+  let font = 0;
+  let scale = 0;
+  const place = () => {
+    const now = w.GetDpiForWindow(window2) / 96;
+    if (now !== scale) {
+      scale = now;
+      const old = font;
+      font = w.CreateFontW(-Math.round(SIZE.font * scale), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI");
+      w.SendMessageW(window2, SET_FONT, font, 1);
+      if (old) w.DeleteObject(old);
+    }
+    const screen = w.GetSystemMetrics(0);
+    const width = Math.min(Math.round(SIZE.width * scale), screen - SIZE.margin);
+    w.SetWindowPos(window2, ABOVE_ALL, Math.round((screen - width) / 2), Math.round(SIZE.top * scale), width, Math.round(SIZE.height * scale), NO_ACTIVATE);
+  };
+  w.SetTimer(0, 0, 1e3, null);
+  Atomics.store(slots, Slot.NoticeThread, w.GetCurrentThreadId());
+  Atomics.store(slots, Slot.Notice, READY);
+  Atomics.notify(slots, Slot.Notice);
+  const message = { message: 0 };
+  while (w.GetMessageW(message, 0, 0, 0) > 0) {
+    if (message.message === ThreadMessage.Show) {
+      w.SetWindowTextW(window2, readText(shared3));
+      place();
+      w.ShowWindow(window2, SHOWN_WITHOUT_FOCUS);
+    } else if (message.message === ThreadMessage.Hide) w.ShowWindow(window2, HIDDEN);
+    else if (message.message === ThreadMessage.Release) releaseAll(shared3, (events) => w.send(events, mark));
+    else if (message.message === TIMER && w.IsWindowVisible(window2)) place();
+    w.TranslateMessage(message);
+    w.DispatchMessageW(message);
+  }
+}
+
+// src/windows/watch-thread.ts
+var import_node_worker_threads = require("node:worker_threads");
+
+// src/windows/origin.ts
+var ALTGR_CTRL_SCAN = 541;
+function originOf2(event, own2) {
+  if (event.mark === own2) return "own";
+  return event.isKey && event.scan === ALTGR_CTRL_SCAN ? "windows" : "user";
+}
+var isFromTouch = (mark) => (mark & 4294967040) >>> 0 === 4283520768;
+
+// src/windows/tick-check.ts
+var TOLERANCE_MS = 32;
+var TickCheck = class {
+  seen;
+  suspect = null;
+  /** `tick` is the time of the last input, in milliseconds that start again after 32 bits. */
+  constructor(tick) {
+    this.seen = tick;
+  }
+  saw(tick) {
+    this.seen = tick;
+  }
+  /** Whether there was input that nobody saw. */
+  misses(tick) {
+    const isAhead = (at) => (at - this.seen | 0) > TOLERANCE_MS;
+    if (this.suspect !== null && isAhead(this.suspect)) {
+      this.seen = tick;
+      this.suspect = null;
+      return true;
+    }
+    this.suspect = isAhead(tick) ? tick : null;
+    return false;
+  }
+};
+
+// src/windows/watch-thread.ts
+var KEYBOARD = 13;
+var MOUSE = 14;
+var TIMER2 = 275;
+var CHECK_MS = 50;
+var KEY_UP = 128;
+var BUTTON_UP = /* @__PURE__ */ new Set([514, 517]);
+var MOVEMENT = 512;
+function watch(shared3) {
+  const w = win32();
+  const { slots } = shared3;
+  w.usePhysicalPixels();
+  const thread = w.GetCurrentThreadId();
+  const mark = Atomics.load(slots, Slot.Mark);
+  const send = (events) => w.send(events, mark);
+  const ticks = new TickCheck(w.lastInputTick());
+  const touched = (byOther = false) => {
+    const isFirst = Atomics.exchange(slots, Slot.Pending, 1) === 0;
+    releaseKeys(shared3, send);
+    if (byOther) w.PostThreadMessageW(Atomics.load(slots, Slot.Notice) === READY ? Atomics.load(slots, Slot.NoticeThread) : thread, ThreadMessage.Release, 0, 0);
+    else releaseAll(shared3, send);
+    if (isFirst) import_node_worker_threads.parentPort.postMessage(null);
+  };
+  const see = (event, isKey, isUp, byOther = false) => {
+    ticks.saw(event.time);
+    const origin = originOf2({ isKey, scan: event.scanCode, mark: Number(event.dwExtraInfo) }, mark);
+    if (origin === "user") touched(byOther);
+    if (origin !== "own") return false;
+    Atomics.store(slots, Slot.SeenAt, event.time | 0);
+    Atomics.add(slots, Slot.Seen, 1);
+    return !isUp && Atomics.load(slots, Slot.Pending) === 1;
+  };
+  const unhook = [
+    w.hook(KEYBOARD, (_, event) => see(event, true, (event.flags & KEY_UP) !== 0)),
+    w.hook(MOUSE, (message2, event) => see(event, false, BUTTON_UP.has(message2), message2 !== MOVEMENT || isFromTouch(Number(event.dwExtraInfo))))
+  ];
+  w.SetTimer(0, 0, CHECK_MS, null);
+  Atomics.store(slots, Slot.WatchThread, thread);
+  Atomics.store(slots, Slot.Watch, READY);
+  Atomics.notify(slots, Slot.Watch);
+  const message = { message: 0 };
+  while (w.GetMessageW(message, 0, 0, 0) > 0) {
+    if (message.message === TIMER2) {
+      if (ticks.misses(w.lastInputTick())) touched(true);
+      if (Atomics.exchange(slots, Slot.Unreleased, 0) === 1) releaseAll(shared3, send);
+    } else if (message.message === ThreadMessage.Release) releaseAll(shared3, send);
+    w.TranslateMessage(message);
+    w.DispatchMessageW(message);
+  }
+  releaseAll(shared3, send);
+  for (const end of unhook) end();
+}
+
+// src/windows/thread.ts
+var { virtualWebUser: role2, shared: shared2 } = import_node_worker_threads2.isMainThread ? {} : import_node_worker_threads2.workerData ?? {};
+if (role2 !== void 0 && shared2 !== void 0) {
+  const slot = role2 === "watch" ? Slot.Watch : Slot.Notice;
+  try {
+    (role2 === "watch" ? watch : showNotices)(shared2);
+  } finally {
+    Atomics.store(shared2.slots, slot, FAILED);
+    Atomics.notify(shared2.slots, slot);
+  }
+}
+
+// src/windows/machine.ts
+var START_MS2 = 15e3;
+var END_MS2 = 1e3;
+var VIRTUAL_KEYS = Array.from({ length: 254 }, (_, index) => index + 1).filter((key2) => key2 !== 231);
+var WindowsMachine = class {
+  shared = createShared();
+  w;
+  mark = 0;
+  listener = null;
+  failed = null;
+  /** The text of the notice, while there is one. */
+  text = null;
+  constructor() {
+    if (process.platform !== "win32") throw new Error("the input of Windows only exists on Windows");
+    this.w = win32();
+    if (this.w.session() === 0) throw new Error("the input of Windows needs the desktop of the user, and this program was started as a service or through a remote shell; start it from the desktop, or with a scheduled task that runs when the user signs in");
+    this.w.usePhysicalPixels();
+    this.w.timeBeginPeriod(1);
+    process.on("exit", () => this.stop());
+  }
+  input = (channel, mark) => {
+    this.mark = mark;
+    return new WindowsInput(channel, windowsDesktop(), this, mark);
+  };
+  start(listener, failed) {
+    this.shared = createShared();
+    Atomics.store(this.shared.slots, Slot.Mark, this.mark);
+    this.listener = listener;
+    this.failed = failed;
+    this.run("watch", Slot.Watch);
+    this.run("notice", Slot.Notice);
+    if (this.text !== null) this.show(this.text);
+  }
+  lastBefore() {
+    return Date.now() - this.w.idleMs();
+  }
+  isHeld() {
+    return VIRTUAL_KEYS.some((key2) => this.w.isDown(key2));
+  }
+  stop() {
+    this.listener = null;
+    this.failed = null;
+    for (const [slot, thread] of [[Slot.Watch, Slot.WatchThread], [Slot.Notice, Slot.NoticeThread]]) {
+      if (Atomics.load(this.shared.slots, slot) !== READY) continue;
+      this.tell(thread, ThreadMessage.Quit);
+      Atomics.wait(this.shared.slots, slot, READY, END_MS2);
+    }
+  }
+  userActed() {
+    if (Atomics.exchange(this.shared.slots, Slot.Pending, 0) === 0) return false;
+    this.listener?.({ mark: 0 });
+    return true;
+  }
+  fail(error62) {
+    this.failed?.(error62);
+  }
+  show(text) {
+    this.text = text;
+    writeText(this.shared, text);
+    this.tell(Slot.NoticeThread, ThreadMessage.Show);
+  }
+  hide() {
+    this.text = null;
+    this.tell(Slot.NoticeThread, ThreadMessage.Hide);
+  }
+  tell(slot, message) {
+    const thread = Atomics.load(this.shared.slots, slot);
+    if (thread !== 0) this.w.PostThreadMessageW(thread, message, 0, 0);
+  }
+  /** Starts a thread and waits for it, because nothing may happen while nobody is watching. */
+  run(role3, slot) {
+    const { shared: shared3 } = this;
+    const worker = new import_node_worker_threads3.Worker(PROGRAM.endsWith(".ts") ? (0, import_node_path8.join)((0, import_node_path8.dirname)(PROGRAM), "thread.ts") : PROGRAM, { workerData: { virtualWebUser: role3, shared: shared3 } });
+    worker.on("message", () => this.userActed());
+    worker.on("error", (error62) => console.error(error62));
+    worker.on("exit", () => {
+      if (this.shared !== shared3) return;
+      if (role3 === "watch") this.fail(new Error("the watch of the mouse and the keyboard ended"));
+      else if (this.failed) console.error(new Error("the notices on the screen are no longer possible"));
+    });
+    Atomics.wait(shared3.slots, slot, 0, START_MS2);
+    if (Atomics.load(shared3.slots, slot) !== READY) throw new Error(`Windows did not allow the ${role3 === "watch" ? "watch of the mouse and the keyboard" : "notice on the screen"}`);
+  }
+};
+
 // src/service.ts
 var DAY3 = 24 * 60 * 6e4;
 var KEEP_RUNS_MS = 90 * DAY3;
@@ -50279,7 +51405,10 @@ var Service = class _Service {
   store;
   clock;
   constructor(options, store, journal, governor) {
-    const { config: config2, secrets, clock = systemClock, random = Math.random, input: input2, probe = defaultProbe(config2), machine = simulatedMachine(config2) } = options;
+    const { config: config2, secrets, clock = systemClock, random = Math.random, probe = defaultProbe(config2) } = options;
+    const windows = config2.input === "windows" && !options.machine ? new WindowsMachine() : null;
+    const input2 = options.input ?? windows?.input;
+    const machine = options.machine ?? (windows ? { source: windows, notice: windows } : simulatedMachine(config2));
     const mark = (0, import_node_crypto10.randomInt)(1, 2 ** 31);
     this.config = config2;
     this.secrets = secrets;
@@ -50298,11 +51427,11 @@ var Service = class _Service {
     const { config: config2, clock = systemClock, random = Math.random } = options;
     if (typeof options.secrets === "object") assertSecrets(config2, options.secrets);
     (0, import_node_fs7.mkdirSync)(config2.dataDir, { recursive: true });
-    const store = new Store((0, import_node_path7.join)(config2.dataDir, "state.sqlite"));
+    const store = new Store((0, import_node_path9.join)(config2.dataDir, "state.sqlite"));
     try {
       const secrets = typeof options.secrets === "function" ? options.secrets() : options.secrets;
       assertSecrets(config2, secrets);
-      const journal = new Journal((0, import_node_path7.join)(config2.dataDir, "actions.jsonl"), config2.node, clock);
+      const journal = new Journal((0, import_node_path9.join)(config2.dataDir, "actions.jsonl"), config2.node, clock);
       assertAgreement(store, journal);
       const governor = new InstallationGovernor(config2, random);
       for (const line2 of journal.history) governor.observe(line2);
@@ -50364,6 +51493,7 @@ var Service = class _Service {
   }
   async connect() {
     if (this.sessions.manual !== null) return notRead("manual mode: Chrome was not contacted");
+    if (this.sessions.untilAway > 0) return notRead("the user is at the machine: Chrome starts with the first session");
     try {
       return await this.gate.connect();
     } catch (error62) {
@@ -50375,7 +51505,7 @@ var Service = class _Service {
 var notRead = (problem) => ({ chrome: { version: null, options: null, extensions: null }, selfCheck: { ok: false, problems: [problem] } });
 var isApart = (config2) => Object.values(config2.sites).every((site3) => site3.simulated || site3.general);
 function simulatedMachine(config2) {
-  if (!isApart(config2)) throw new Error("strict sites need a way to notice the user, which does not exist yet");
+  if (!isApart(config2)) throw new Error("strict sites need the input of Windows, which is also what notices the user");
   return { source: new SimulatedInputSource(), notice: new SimulatedNotice() };
 }
 function defaultProbe(config2) {
@@ -50398,9 +51528,9 @@ function writePresumed(store, journal, { accounts, sites }) {
     const inputs = history.filter((line2) => line2.kind === "action").filter((line2) => line2.run === run && (line2.step === "withdraw" || line2.step.startsWith("fields.")));
     const last = inputs.at(-1);
     if (!last) continue;
-    const declared = sites[accounts[account2]?.site ?? ""]?.operations?.edit?.form.fields ?? {};
+    const declared2 = sites[accounts[account2]?.site ?? ""]?.operations?.edit?.form.fields ?? {};
     const fields = effect === "edit" ? [...new Set(inputs.map(({ step }) => step.slice("fields.".length)))].toSorted() : [];
-    const spends = [...new Set(fields.flatMap((name3) => declared[name3]?.spends ?? []))];
+    const spends = [...new Set(fields.flatMap((name3) => declared2[name3]?.spends ?? []))];
     const write = { kind: effect, object: object2, authorization, ...fields.length > 0 && { fields }, ...spends.length > 0 && { spends } };
     journal.epoch = history.at(-1).epoch;
     journal.append("presumed_write", { session: last.session, run, step: last.step, write, recovered: true }, Date.parse(last.at));
@@ -50449,7 +51579,7 @@ function finishRuns(store) {
 }
 
 // src/local/run-service.ts
-var announcementPath = () => (0, import_node_path8.join)(stateDir(), "service.json");
+var announcementPath = () => (0, import_node_path10.join)(stateDir(), "service.json");
 async function runService({ configPath, port, idleMinutes }) {
   process.umask(63);
   const over = Promise.withResolvers();
@@ -50492,7 +51622,7 @@ async function untilUnused(isUnused) {
 }
 
 // src/local/connect.ts
-var START_MS2 = 3e4;
+var START_MS3 = 3e4;
 var GIVE_UP_MS = 15e3;
 var MAX_LOG = 1024 * 1024;
 var IDLE_MINUTES = 30;
@@ -50533,7 +51663,7 @@ async function isOurs({ url: url2, key: key2 }) {
 }
 async function findLocal() {
   const announced = readJson(announcementPath());
-  const keys = readJson((0, import_node_path9.join)(stateDir(), "keys.json"));
+  const keys = readJson((0, import_node_path11.join)(stateDir(), "keys.json"));
   const key2 = keys?.[LOCAL];
   if (!announced || key2 === void 0 || !isAlive(announced.pid)) return null;
   const found = { ...announced, key: key2 };
@@ -50544,14 +51674,14 @@ async function stopLocal(force) {
   if (!found) return "ended";
   const answer = await request(found, "POST", "/stop", { force });
   if (!answer.ok) return "refused";
-  for (let waited = 0; waited < START_MS2 && isAlive(found.pid); waited += 100) await (0, import_promises3.setTimeout)(100);
+  for (let waited = 0; waited < START_MS3 && isAlive(found.pid); waited += 100) await (0, import_promises3.setTimeout)(100);
   return isAlive(found.pid) ? "running" : "ended";
 }
 function chromeInUse() {
   if (process.platform === "win32") return void 0;
   let lock;
   try {
-    lock = (0, import_node_fs9.readlinkSync)((0, import_node_path9.join)(stateDir(), "chrome-profile", "SingletonLock"));
+    lock = (0, import_node_fs9.readlinkSync)((0, import_node_path11.join)(stateDir(), "chrome-profile", "SingletonLock"));
   } catch {
     return null;
   }
@@ -50560,7 +51690,7 @@ function chromeInUse() {
 }
 function isNewer(version2, than) {
   const [a, b] = [version2, than].map((text) => text.split(".").map(Number));
-  const at = a.findIndex((part, index) => part !== b[index]);
+  const at = a.findIndex((part2, index) => part2 !== b[index]);
   return at >= 0 && a[at] > (b[at] ?? -1);
 }
 async function startLocal() {
@@ -50568,12 +51698,12 @@ async function startLocal() {
   if (found && (!isNewer(VERSION2, found.version) || await stopLocal(false) === "refused")) return found;
   findChrome();
   const folder = makePrivate(stateDir());
-  const logPath = (0, import_node_path9.join)(folder, "service.log");
+  const logPath = (0, import_node_path11.join)(folder, "service.log");
   const started = Date.now();
   const elapsed = () => Date.now() - started;
   let pause = 200;
   let isOver = launch(folder, logPath);
-  while (elapsed() < START_MS2) {
+  while (elapsed() < START_MS3) {
     const running = await findLocal();
     if (running) return running;
     if (!isOver()) {
@@ -50691,10 +51821,12 @@ function numberIn(option, value) {
   if (!/^\d+(\.\d+)?$/.test(value)) throw new Error(`${option} needs a number`);
   return Number(value);
 }
-main().catch((error62) => {
-  console.error(error62 instanceof Error ? error62.message : String(error62));
-  process.exitCode = 1;
-});
+if (import_node_worker_threads4.isMainThread) {
+  main().catch((error62) => {
+    console.error(error62 instanceof Error ? error62.message : String(error62));
+    process.exitCode = 1;
+  });
+}
 
 /*
 This file includes the following packages.

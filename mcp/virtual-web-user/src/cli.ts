@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { isMainThread } from 'node:worker_threads';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { chromeInUse, connect, findLocal, remoteAddress, stopLocal } from './local/connect.ts';
 import { runService } from './local/run-service.ts';
@@ -80,7 +81,10 @@ function numberIn(option: string, value: string | undefined): number | undefined
   return Number(value);
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+// The same file also runs in the threads of the input of Windows.
+if (isMainThread) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

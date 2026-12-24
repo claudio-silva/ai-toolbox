@@ -49,7 +49,7 @@ describe('what is sent to Chrome', () => {
   });
 
   it('a real site cannot even be configured without a way to notice the user', async () => {
-    await expect(t.start({ site: { simulated: false } })).rejects.toThrow(/a way to notice the user/);
+    await expect(t.start({ site: { simulated: false } })).rejects.toThrow(/what notices the user/);
   });
 
   it('a session does not start through another operator', async () => {

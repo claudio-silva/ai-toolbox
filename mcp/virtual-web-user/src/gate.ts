@@ -103,15 +103,33 @@ export class Gate {
         return this.requireTab().send(method, params);
       },
       once: (event, listener) => this.requireTab().once(event, listener),
+      measure: () => this.asked(() => this.requireTab().send('Page.getLayoutMetrics')),
+      browserProcess: () =>
+        this.asked(async () => {
+          const { processInfo } = await this.requireConnection().send<{ processInfo: { type: string; id: number }[] }>('SystemInfo.getProcessInfo');
+          return processInfo.find(({ type }) => type === 'browser')!.id;
+        }),
+      bounds: () =>
+        this.asked(async () => {
+          const { bounds } = await this.requireConnection().send<{ bounds: { left: number; top: number; width: number; height: number } }>('Browser.getWindowForTarget', { targetId: this.requireTab().targetId });
+          return { x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height };
+        }),
     };
     this.driver = (parts.input ?? ((c) => new CdpInput(c)))(channel, parts.mark);
   }
 
+  /** Whether this service already tried to connect to Chrome. */
+  tried = false;
   /** Whether Chrome passed its check of version, options and extensions. */
   trusted = false;
 
   accepts(site: { simulated: boolean; general?: unknown }): boolean {
     return this.driver.accepts(site);
+  }
+
+  /** Why Chrome may not come to the front now, or null. */
+  get obstacle(): string | null {
+    return this.driver.obstacle?.() ?? null;
   }
 
   get connected(): boolean {
@@ -123,15 +141,23 @@ export class Gate {
     return this.chrome !== null && !this.chrome.connection.closed;
   }
 
+  /** What an input driver may ask Chrome, which does nothing to the page. */
+  private asked<T>(ask: () => Promise<T>): Promise<T> {
+    return this.halted.signal.aborted ? Promise.reject(this.halted.signal.reason as Error) : ask();
+  }
+
   // Connection
 
   private get policies(): General[] {
     return Object.values(this.config.sites).flatMap(({ general }) => general ?? []);
   }
 
-  /** Connects to Chrome and checks its configuration. */
-  async connect(): Promise<Pick<JournalEvents['service_start'], 'chrome' | 'selfCheck'>> {
+  /** Connects to Chrome and checks its configuration. When the user asks for it, its window may cover anything. */
+  async connect({ byUser = false } = {}): Promise<Pick<JournalEvents['service_start'], 'chrome' | 'selfCheck'>> {
     if (!this.isOpen) {
+      const obstacle = byUser ? null : this.obstacle;
+      if (obstacle) throw new StopError('moved', obstacle);
+      this.tried = true;
       // The one that is gone may still be ending, and it holds the profile.
       await this.chrome?.close?.();
       this.chrome = null;
@@ -206,7 +232,7 @@ export class Gate {
 
   /** Leaves a window for the user, opening Chrome if it is needed. */
   async showWindow(): Promise<void> {
-    if (!this.isOpen) await this.connect();
+    if (!this.isOpen) await this.connect({ byUser: true });
     const { connection } = this.chrome!;
     const { targetInfos } = await connection.send<{ targetInfos: TargetInfo[] }>('Target.getTargets');
     if (!targetInfos.some(({ type }) => type === 'page')) await connection.send('Target.createTarget', { url: 'about:blank' });
@@ -687,7 +713,9 @@ export class Gate {
     const controls = page.nodes.filter((node) => ACTIONABLE.has(node.role) && node.dom?.box).map((node) => onScreen(node.dom!.box!, viewport));
     const free = (point: Point) =>
       point.x > 2 && point.y > 2 && point.x < viewport.width - 2 && point.y < viewport.height - 2 && !controls.some((box) => isInside(point, box));
-    const from = this.driver.position() ?? { x: Math.round(viewport.width * between(this.random, [0.2, 0.8])), y: Math.round(viewport.height * between(this.random, [0.2, 0.8])) };
+    const known = await this.driver.position();
+    const isInPage = known !== null && isInside(known, { x: 0, y: 0, width: viewport.width, height: viewport.height });
+    const from = isInPage ? known : { x: Math.round(viewport.width * between(this.random, [0.2, 0.8])), y: Math.round(viewport.height * between(this.random, [0.2, 0.8])) };
     for (let attempt = 0; attempt < 12; attempt += 1) {
       const angle = this.random() * 2 * Math.PI;
       const length = between(this.random, amplitude) * viewport.width;

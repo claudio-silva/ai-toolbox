@@ -50,15 +50,24 @@ function record(event) {
 for (const type of TYPES) addEventListener(type, record, { capture: true, passive: true });
 addEventListener('pagehide', flush);
 
+/** The graphics card, as any page can read it. */
+function graphics() {
+  const gl = document.createElement('canvas').getContext('webgl');
+  const names = gl?.getExtension('WEBGL_debug_renderer_info');
+  return names ? { vendor: gl.getParameter(names.UNMASKED_VENDOR_WEBGL), renderer: gl.getParameter(names.UNMASKED_RENDERER_WEBGL) } : null;
+}
+
 fetch('/instrumentada/eventos', {
   method: 'POST',
   body: JSON.stringify({
     environment: {
       webdriver: navigator.webdriver,
+      webgl: graphics(),
       userAgent: navigator.userAgent,
       languages: [...navigator.languages],
       viewport: [innerWidth, innerHeight],
       screen: [screen.width, screen.height],
+      scale: devicePixelRatio,
     },
   }),
 });

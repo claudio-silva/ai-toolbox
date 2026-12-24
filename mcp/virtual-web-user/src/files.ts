@@ -12,7 +12,8 @@ export interface Upload {
 
 /**
  * Copies files of the client's folder to a temporary one, so that what is uploaded cannot change meanwhile. The site
- * receives the original names, so each copy has a folder of its own and two files may have the same name.
+ * receives the original names. The copies stay together, as the file window of Windows needs; only one that repeats a name
+ * has a folder of its own.
  * Links that lead out of the folder are refused.
  */
 export function prepareUpload(uploadDir: string | undefined, files: readonly string[], workDir: string): Upload {
@@ -33,9 +34,14 @@ export function prepareUpload(uploadDir: string | undefined, files: readonly str
   });
   mkdirSync(workDir, { recursive: true });
   const folder = mkdtempSync(join(workDir, 'upload-'));
+  const names = new Set<string>();
   const paths = sources.map((source, index) => {
-    const copy = join(folder, String(index + 1), basename(source));
-    mkdirSync(dirname(copy));
+    const name = basename(source);
+    // Some systems do not tell capital letters from small ones.
+    const isRepeated = names.has(name.toLowerCase());
+    names.add(name.toLowerCase());
+    const copy = isRepeated ? join(folder, `repeated-${index + 1}`, name) : join(folder, name);
+    mkdirSync(dirname(copy), { recursive: true });
     copyFileSync(source, copy);
     return copy;
   });

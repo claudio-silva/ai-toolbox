@@ -33,13 +33,22 @@ describe('there is a single way to Chrome', () => {
     expect(using(/\bfetch\(/)).toEqual(['chrome/launch.ts', 'local/connect.ts', 'mcp/adapter.ts', 'mcp/http.ts']);
     expect(sources.filter(({ imports }) => imports.includes('node:child_process')).map(({ name }) => name)).toEqual(['chrome/launch.ts', 'local/connect.ts']);
     // `chrome/launch.ts` only listens for a moment, to find a free port for Chrome.
-    expect(using(/node:(net|http|https|http2|tls|dgram|worker_threads|vm|module)'/)).toEqual(['config.ts', 'hosts.ts', 'server.ts', 'chrome/launch.ts']);
+    expect(using(/node:(net|http|https|http2|tls|dgram|worker_threads|vm|module)'/)).toEqual(['cli.ts', 'config.ts', 'hosts.ts', 'server.ts', 'chrome/launch.ts', 'windows/koffi.ts', 'windows/machine.ts', 'windows/thread.ts', 'windows/watch-thread.ts']);
     // The process that ends Chrome after the service is a program of its own, written there.
-    expect(using(/\bimport\(|\brequire\(['"`]|\bcreateRequire\b|\beval\(|\bnew Function\(/)).toEqual(['chrome/launch.ts']);
+    expect(using(/\bimport\(|\brequire\(['"`]|\bcreateRequire\b|\beval\(|\bnew Function\(/)).toEqual(['chrome/launch.ts', 'windows/koffi.ts']);
+    // The input of Windows runs in two more threads, and loads the one package that is not in the program.
+    const windows = sources.filter(({ name }) => name === 'cli.ts' || name.startsWith('windows/'));
+    expect(windows.flatMap(({ text }) => text.match(/node:(net|http|https|http2|tls|dgram|worker_threads|vm|module)'/g) ?? []).toSorted()).toEqual(["node:module'", ...Array.from({ length: 4 }, () => "node:worker_threads'")]);
+    expect(windows.flatMap(({ text }) => text.match(/\bimport\((?!'koffi'\)\.default)|\bcreateRequire\(.*$/gm) ?? [])).toEqual(["createRequire(PROGRAM)('koffi') as typeof import('koffi').default;"]);
     // What this file is allowed above is only this.
     const { text } = sources.find(({ name }) => name === 'chrome/launch.ts')!;
     expect(text.match(/^.*node:(net|http|https|http2|tls|dgram|worker_threads|vm|module)'.*$/gm)).toEqual(["import { createServer, type AddressInfo } from 'node:net';"]);
     expect(text.match(/\bimport\(|\brequire\([^)]*\)|\bcreateRequire\b|\beval\(|\bnew Function\(/g)).toEqual(["require('node:child_process')"]);
+  });
+
+  it('only the service uses the input of Windows', () => {
+    const users = sources.filter(({ name, imports }) => !name.startsWith('windows/') && imports.some((from) => from.startsWith('.') && local(name, from).startsWith('windows/')));
+    expect(users.map(({ name }) => name)).toEqual(['service.ts']);
   });
 
   it('the closed list of methods has none of the domains that pages can notice', () => {

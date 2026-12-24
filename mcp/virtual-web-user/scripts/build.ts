@@ -31,6 +31,8 @@ export async function bundle(): Promise<string> {
     format: 'cjs',
     // Older syntax, so that an old Node gets as far as the check of its version.
     target: 'node18',
+    // Only read when the source runs directly.
+    define: { 'import.meta.url': '""' },
     banner: { js: CHECK },
     legalComments: 'none',
     logLevel: 'warning',

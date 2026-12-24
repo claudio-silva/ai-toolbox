@@ -325,6 +325,8 @@ export const configSchema = z
       }),
       z.strictObject({ endpoint: z.url() }),
     ]),
+    /** Where the input comes from: the DevTools Protocol, or the mouse and the keyboard of Windows, which the user shares and strict sites need. */
+    input: z.enum(['cdp', 'windows']).default('cdp'),
     policy: policySchema.prefault({}),
     /** The internet operator from which sessions are allowed. */
     homeOperator: z.string().min(1),

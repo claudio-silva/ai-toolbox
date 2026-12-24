@@ -99,16 +99,39 @@ export class Hand {
       const box = await this.eyes.box(node.id);
       if (!box) throw moved(node);
       const point = pointIn(box, this.random);
-      await this.moveTo(point);
+      const from = await this.moveTo(point);
       const verdict = await this.confirm(node, point);
       if (verdict === 'ok') {
         this.note(point, box);
         return;
       }
+      if (verdict === 'moved') continue;
       // What covers a part of it, or is just leaving, may not be at another point.
-      if (verdict !== 'moved' && (verdict.reason !== 'covered' || attempt > 0)) throw verdict;
+      if (verdict.reason !== 'covered' || attempt > 0) throw verdict;
+      await this.stepAside(node, box, point, from);
     }
     throw moved(node);
+  }
+
+  /**
+   * The way to an element may cross a menu that opens under the pointer, covers the element, and stays open while the
+   * pointer is over it. As a person would, it leaves by one side after another until the element can be seen, and
+   * first by the one that is farthest from where it came.
+   */
+  private async stepAside(node: PageNode, { x, y, width, height }: Rect, covered: Point, from: Point): Promise<void> {
+    const visible = await this.eyes.viewport();
+    const away = between(this.random, [30, 60]);
+    const [middleX, middleY] = [x + width / 2, y + height / 2];
+    const distance = (point: Point) => Math.hypot(point.x - from.x, point.y - from.y);
+    const sides = [{ x: x - away, y: middleY }, { x: x + width + away, y: middleY }, { x: middleX, y: y - away }, { x: middleX, y: y + height + away }]
+      .map((point) => ({ x: Math.round(point.x), y: Math.round(point.y) }))
+      .filter((point) => isInside(point, { x: 1, y: 1, width: visible.width - 2, height: visible.height - 2 }))
+      .toSorted((a, b) => distance(b) - distance(a));
+    for (const side of sides) {
+      await this.moveTo(side);
+      const [hit, subtree] = await Promise.all([this.eyes.hit(covered), this.eyes.subtree(node.id)]);
+      if (hit !== null && subtree?.has(hit)) return;
+    }
   }
 
   /** Moves to a fraction of the visible area. */
@@ -286,21 +309,23 @@ export class Hand {
   /** Ends an interrupted press where it began, so that nothing is dropped anywhere else; if the user has the mouse, where it is. */
   private async giveBack(origin: Point): Promise<void> {
     if (!this.pressedAt) return;
-    const from = this.driver.position();
     try {
       this.recovery.guard();
+      const from = await this.driver.position();
       if (from && (from.x !== origin.x || from.y !== origin.y)) await this.driver.move(this.recovery, planPath(from, origin, this.random));
     } finally {
       await this.release();
     }
   }
 
-  private async moveTo(point: Point): Promise<void> {
+  /** Returns where it came from. */
+  private async moveTo(point: Point): Promise<Point> {
     this.confirmed = null;
-    const from = this.driver.position() ?? (await this.somewhere());
+    const from = (await this.driver.position()) ?? (await this.somewhere());
     const path = planPath(from, point, this.random);
     this.travelled.push(...path);
     await this.driver.move(this.context, path);
+    return from;
   }
 
   /** The pointer enters the page through one of its sides. */
@@ -395,13 +420,15 @@ export class Hand {
 
   /** The wheel scrolls whatever is under the pointer, so it is moved away from inner scrolling areas. */
   private async leaveScrollable(page: Page, viewport: Viewport): Promise<void> {
-    const at = this.driver.position();
+    const at = await this.driver.position();
     const inner = [...page.dom.values()].filter((dom) => dom.scrollable && dom.box && dom.tag !== 'HTML' && dom.tag !== 'BODY').map((dom) => onScreen(dom.box!, viewport));
     const free = (point: Point) => !inner.some((box) => isInside(point, box));
-    if (at && free(at)) return;
+    if (at && isInside(at, { x: 0, y: 0, width: viewport.width - 1, height: viewport.height - 1 }) && free(at)) return;
     for (let attempt = 0; attempt < 20; attempt += 1) {
       const point = { x: Math.round(between(this.random, [0.1, 0.9]) * viewport.width), y: Math.round(between(this.random, [0.2, 0.8]) * viewport.height) };
-      if (free(point)) return this.moveTo(point);
+      if (!free(point)) continue;
+      await this.moveTo(point);
+      return;
     }
   }
 

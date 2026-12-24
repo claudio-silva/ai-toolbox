@@ -1,5 +1,6 @@
 packages:
   - .
-# The script only replaces a wrapper by the binary of esbuild, which works without it.
+# The script of esbuild only replaces a wrapper by the binary, which works without it; that of koffi compiles what its packages already have.
 allowBuilds:
   esbuild: false
+  koffi: false

@@ -14,10 +14,10 @@ const page = { dom: new Map() } as unknown as Page;
 const nothing = async () => {};
 
 /** Clicks once; `isFree` is asked about every point that is looked at. */
-async function click(seed: number, isFree: (point: Point) => boolean): Promise<Point[]> {
-  let at: Point | null = null;
+async function click(seed: number, isFree: (point: Point) => boolean, start: Point | null = null, onMove: (point: Point) => void = () => {}): Promise<Point[]> {
+  let at = start;
   const pressed: Point[] = [];
-  const driver = { position: () => at, move: async (_: InputContext, path: Point[]) => void (at = path.at(-1)!), confirm: nothing, press: async () => void pressed.push(at!), release: nothing } as unknown as InputDriver;
+  const driver = { position: async () => at, move: async (_: InputContext, path: Point[]) => { path.forEach(onMove); at = path.at(-1)!; }, confirm: nothing, press: async () => void pressed.push(at!), release: nothing } as unknown as InputDriver;
   const context: InputContext = { guard: () => {}, pause: nothing, wait: nothing, until: (work) => work, now: () => 0, random: seeded(seed) };
   const eyes: Eyes = {
     box: async () => BOX,
@@ -32,6 +32,8 @@ async function click(seed: number, isFree: (point: Point) => boolean): Promise<P
 }
 const isInCircle = ({ x, y }: Point) => Math.hypot(x - (BOX.x + BOX.width / 2), y - (BOX.y + BOX.height / 2)) <= BOX.width / 2;
 
+const isIn = (left: number, right: number, bottom: number) => ({ x, y }: Point) => x >= left && x <= right && y >= 190 && y <= bottom;
+
 describe('a click on a small round button', () => {
   it('is never refused when nothing covers it', async () => {
     const refused: number[] = [];
@@ -45,6 +47,17 @@ describe('a click on a small round button', () => {
     expect(await click(1, isFree)).toHaveLength(1);
     looks = -10;
     await expect(click(1, isFree)).rejects.toMatchObject({ reason: 'covered' });
+  });
+
+  it('leaves a menu that opened on the way and covers it', async () => {
+    const [isInTrigger, isInMenu] = [isIn(20, 95, 225), isIn(20, 200, 300)];
+    const refused: number[] = [];
+    for (let seed = 1; seed <= 200; seed += 1) {
+      let isOpen = true;
+      const onMove = (point: Point) => void (isOpen = isOpen ? isInMenu(point) : isInTrigger(point));
+      await click(seed, (point) => !isOpen && isInCircle(point), { x: 50, y: 208 }, onMove).catch(() => refused.push(seed));
+    }
+    expect(refused).toEqual([]);
   });
 });
 

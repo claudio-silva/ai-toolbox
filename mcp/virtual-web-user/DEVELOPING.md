@@ -19,6 +19,8 @@ Node.js runs the TypeScript source directly, so it can use only syntax that disa
 
 `aitools` copies files and does not install dependencies, so the published program is a single generated file, which is committed. Run `pnpm build` after any change to the source: a test compares the file with the source. The build appends the licence of every included package and the copyright notices in its code, and fails if a package has no licence text. A release also changes the version in both `package.json` and `src/version.ts`; the local service uses it to detect that a newer version was installed.
 
+`koffi`, with which the input of Windows calls the system, is native and cannot be part of that file. It is a development dependency here, and `src/windows/koffi.ts` loads it from the folder of the program, only when `input` is `windows`. If it is missing, the error contains the exact command that installs it. Embedding the binary and extracting it at run time was rejected, because the user would then run a library that they did not install and that security software may block.
+
 `jpeg-js`, which decodes and encodes pictures to paint over parts of them, is written entirely in JavaScript, so it fits in the single file.
 
 ## Architecture
@@ -48,6 +50,7 @@ flowchart LR
 | `src/executor.ts` | The steps |
 | `src/gate.ts` | The only path from the steps to Chrome |
 | `src/hand.ts`, `src/input/` | Movement, clicks, and typing |
+| `src/windows/` | The real mouse and keyboard of Windows, the watch of the user, and the notice |
 | `src/chrome/` | The DevTools Protocol, including the closed list of methods in `methods.ts` |
 | `src/operation.ts`, `src/classify.ts`, `src/governor.ts` | The strict policy: declared operations, what a free step may do, and the limits |
 | `src/page/` | The model of a page, targets, and conditions |
@@ -80,7 +83,7 @@ The pipes are private, and Chrome ends when they close. With a port, the service
 
 Other programs of the machine can still use the port. This is the accepted cost of the default.
 
-The self-check at startup accepts both connections. It records the options of Chrome, including the connection, in the `service_start` line of the log. The fence and the preloading setting do not depend on the connection. The internal configuration can also connect to the port of a Chrome that is already running, which the tests use. Both connections have been tested only on Linux.
+The self-check at startup accepts both connections. It records the options of Chrome, including the connection, in the `service_start` line of the log. The fence and the preloading setting do not depend on the connection. The internal configuration can also connect to the port of a Chrome that is already running, which the tests use. The pipes have been tested only on Linux.
 
 ### Typing
 
@@ -101,6 +104,28 @@ The pointer has to move as a person would move it. This is a requirement of the 
 - **Tremor.** Every point except the last of each movement has a small random deviation.
 
 `test/unit/path.test.ts` verifies each property. The tests in the browser do not: they also pass with a straight line at a constant speed.
+
+### The input of Windows
+
+`windows/input.ts` implements the same `InputDriver` as `chrome/cdp-input.ts`. The path and the rhythm come from `hand.ts`, `input/path.ts`, and `input/typing.ts`, so both drivers move and type in the same way. Only the last step differs: `SendInput` instead of a command to Chrome. Opening an address and going back still use the DevTools Protocol.
+
+**Position.** Windows knows the exact area of the page (the child window `Chrome_RenderWidgetHostHWND`), and Chrome knows the scale. The area, the window, and the screen are verified before every event, so a window that moves or a resolution that changes in the middle of a drag ends it with `moved`. Windows leaves a Chrome that starts without the focus behind the active window, which can be the desktop itself. The driver therefore puts it in front, by making it a topmost window and at once a normal one again. Before that, and before it closes or restores a window, it verifies again that the user is away. Chrome can also come to the front by itself when it starts or opens a tab, so `sessions.ts` starts it only when the user is away, and refuses a session while a program occupies the whole screen: a window without a title bar that covers a screen and either has the focus or is in the place of Chrome. A program that keeps its title bar while it covers the screen counts as a maximised window. A minimised Chrome counts as being on the screen that it left. Before the first start, nobody knows on which screen Chrome will open: only the main screen and the window with the focus are examined, so Chrome could cover a video on a second screen that does not have the focus. The trials used a single screen. Windows does not give the focus to a program that lacks it, so the driver then clicks a point of the title bar for which `WM_NCHITTEST` answers `HTCAPTION`. It measures the page only afterwards, because Chrome may keep it hidden until it has the focus. It presses the button only if the pointer is still exactly at that point, since anywhere else in the window the click could reach the page.
+
+**Keys.** `windows/keyboard.ts` derives the keys of each character from the active layout, with dead keys, AltGr, and Caps Lock. A character that the layout lacks is sent whole with `KEYEVENTF_UNICODE`, as the emoji panel does, and the page sees it without a key code. Nothing is pasted.
+
+**Whose input it is.** Two low-level hooks see every mouse and keyboard event of the machine. The events of the service carry a random number in `dwExtraInfo`, and any other event belongs to the user. That number only serves to recognise the user; it does not hide the automation. The hooks do not see touch, pens, or the input of windows with more privileges. Windows still records the time of the last input, whatever the device, and that time is compared in two places. While the service sends nothing, the watch compares it with the last event that it saw: a difference that lasts for two checks, 50 ms apart, counts as the user. While the service works, its own events would hide the difference, so the driver reads the time right after each of its events. It must be exactly the time that the watch saw in that event, and must not change before the next one: any difference comes from the user. Windows gives both the same value: they never differed in 330,000 movements and 6,000 keys, half of them with all the cores busy. When a release finds the change, no other event may follow, so the driver itself reports it: until then, the watch would take the next events of the user as already reported. Before its first event in a session, the driver has nothing to compare with and depends on the watch, so a touch in the last 100 ms may only be noticed after that event, or after Chrome comes to the front. The time advances in steps of about 16 ms, so a touch that begins and ends in the same step as an event of the service leaves no difference. It is then noticed only if Windows also makes mouse events from it; otherwise the action goes on or, if the touch took the focus from Chrome, ends with `moved`, and the service does not pause until the next event of the user. A finger normally stays for several steps, but remote access could deliver a touch in an instant. The driver makes the same comparison before it reports that the window of Chrome moved or lost the focus, because a touch can take the focus first.
+
+**Stopping.** The hook runs before the event reaches its destination. For the first event of the user, it sets a flag in shared memory and releases the button and the keys that the service holds. The driver reads that flag before and after every `SendInput`, and the hook discards the presses of the service that arrive meanwhile.
+
+**A watch that does not see.** Windows calls the hooks before `SendInput` returns, so after each call the driver verifies that the watch saw the events that it has just sent. Otherwise the watch would miss the user as well, and the service stops until somebody runs `resume`. Only the events of that call count: one that was missed earlier, such as a release while the user arrived, says nothing about the present, and each new event proves again that the watch works. The count includes only events with the mark of the service, so an event of the user can never make up for a missing one. There is one exception: if a movement was not seen and the pointer did not leave its place, Windows discarded the event without reporting it, and the action ends with `moved`.
+
+**The notice.** It appears only if the user, or a failure of the watch, interrupted work in progress. The store keeps that fact, so a restart neither loses the notice nor shows one without a reason.
+
+**Threads.** The hooks and the notice have a thread each, because they are blocked inside Windows, and because the user would feel any delay of the hook. A thread runs the same single file as the program: `windows/thread.ts` recognises its role in `workerData`, and `cli.ts` does nothing outside the main thread. The watch releases the keys and the button of the service before the event of the user goes on, except when that event is itself of a button, or comes from touch or a pen: a release of the button sent from the watch at that moment made Windows stop for 0.3 to 0.6 seconds in the trials, and the watch did not see it. The thread of the notice then does the release, about a millisecond later.
+
+**Priority.** Scheduled tasks run below the normal priority unless their settings specify another, so `windows-setup.ps1` sets it. At the default one, with both cores of the test machine busy, the watch once could not start within 15 seconds, and the main thread received the events of the user late. The mouse of the user was not slower: in both cases, an event took a median of 0.7 ms.
+
+**Uploads.** The driver operates the file window with the keyboard: first the folder, and then the names of the files. The name box drops whatever exceeds 255 characters, without an error, so longer lists are refused, and the text is read back before Enter. This window is typed faster than a page, since no page can observe it. While it is open, Chrome receives no input. An upload that is interrupted can leave it open, even if it had not appeared yet at that moment, so the driver closes any file window of its Chrome before it starts an action.
 
 ### What does not reach the agent
 
@@ -174,13 +199,13 @@ The policy has these limitations:
 - A site that saves while a form is being filled in is detected only by reading the listing again. Such a flow is not supported.
 - Lists of listings divided into several pages are not supported. A list that is redrawn continuously may end the operation with `moved`.
 - An interruption during the submission or the proof results in `unknown`.
-- Physical input and the detection of the user are simulated in the tests.
+- The automated tests simulate physical input and the detection of the user. [The trials on Windows](#trials-on-windows) use the real ones.
 
 ### Taking over
 
 `pause` stops the service from sending commands to Chrome and opens Chrome if it is not running, so that nothing interferes with the user, and persists until `resume`. There is no tool for either: only the user decides when the agents continue. `epoch` increases with each takeover, which allows a client to detect that the page may have changed.
 
-On macOS and Linux the input goes through the DevTools Protocol and does not use the pointer of the system. Hence there is no automatic stop when the user moves the mouse.
+With `input: "cdp"`, the input does not use the pointer of the system, so there is no automatic stop when the user moves the mouse. With `input: "windows"`, the first event of the user causes the same state as `pause`, with the reason `user_active`, which ends by itself after `userQuietMs` without activity.
 
 ### Security boundaries
 
@@ -196,6 +221,29 @@ The tests need neither the network nor an account. `fake-market/` is a simulated
 
 A test must protect behaviour that matters to users or to correctness.
 
+### Trials on Windows
+
+The input of Windows needs a real desktop, so `test/windows.ts` is not part of the test suite. It uses the simulated marketplace and a temporary Chrome profile, waits until nobody has used the machine for five minutes, and ends if a person arrives. Run it in the session of the user, with one of these trials:
+
+| Trial | What it verifies or measures |
+| --- | --- |
+| `page` | What a page sees of the published program: `navigator.webdriver`, WebGL, and whether the events are trusted |
+| `published` | A withdrawal and a publication with two photos, with the published program and the steps that an agent would choose |
+| `market` | The four declared operations, with real time and real input, and the memory in use |
+| `speed` | Reading, pictures, and movement, with a normal and a maximised window |
+| `user` | A simulated user, in another process, who arrives during a movement, a text, and a drag, holds a key, or clicks with Shift held; an interrupted upload; a window that moves; the notice; a restart |
+| `touch` | A simulated finger, a pen, and a pen that hovers, during a movement and a text; a finger that stays and one that leaves at once, during a drag; the mouse that goes on moving afterwards |
+| `focus` | Work that starts while the desktop, a maximised window, or one in full screen has the focus, and in a session whose Chrome is behind it or minimised; that no page receives the click that obtains the focus |
+| `cycle` | The stop and the resumption with the real five minutes |
+
+```sh
+pnpm install
+pnpm build
+node test/windows.ts page
+```
+
+### The package in `aitools`
+
 To verify the package as `aitools` sees it, run this from the root of the repository:
 
 ```sh
@@ -206,4 +254,6 @@ aitools install . virtual-web-user -l -C "$(mktemp -d)" -n
 ## Known gaps
 
 - `upload` waits for as many new pictures as files, so uploading a document ends with `expect_failed` even if the site accepted it.
-- macOS, Windows, Google Chrome itself, and a visible window have not been tested. Physical input on Windows, planned for the strict policy, is not implemented: `src/chrome/windows-input.ts` only describes its duties.
+- macOS and a visible window on Linux have not been tested, and neither has `input: "cdp"` on Windows. With Google Chrome on Linux, only opening and reading a page was tried.
+- Touch and pens have only been tried with the simulated devices of Windows. In the last run, all 24 touches paused the service, and a button that it held was released within 93 ms. A touch that ended in under a millisecond was missed in 4 of 6 drags of an earlier run: the run ended with `moved`, and the service did not pause. One movement of the service that was already under way arrived 29 ms after a touch. Real devices, and those of remote access, have not been tried.
+- The trials on Windows simulate the user with another process. A person who arrives through remote access in the middle of an action, a real change of resolution during a drag, and a locked session have not been tried.

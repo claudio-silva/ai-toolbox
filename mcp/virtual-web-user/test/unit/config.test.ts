@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CdpInput } from '../../src/chrome/cdp-input.ts';
+import { CdpInput, type InputChannel } from '../../src/chrome/cdp-input.ts';
 import { assertListenHost, configSchema, policySchema, type ConfigInput } from '../../src/config.ts';
 
 const example = JSON.parse(readFileSync(new URL('../../examples/fake-market.json', import.meta.url), 'utf8')) as ConfigInput;
@@ -61,7 +61,7 @@ describe('configuration', () => {
   });
 
   it('input through CDP only accepts simulated sites', () => {
-    const input = new CdpInput({ send: () => Promise.resolve(), once: () => {} });
+    const input = new CdpInput({} as InputChannel);
     expect([input.accepts({ simulated: true }), input.accepts({ simulated: false })]).toEqual([true, false]);
   });
 });

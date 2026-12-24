@@ -32,8 +32,10 @@ export interface InputContext {
 export interface InputDriver {
   readonly kind: 'cdp' | 'windows';
   accepts(site: { simulated: boolean }): boolean;
-  /** Where the pointer is, or null when it is not known. */
-  position(): Point | null;
+  /** Why no window of Chrome may appear now, or null. Chrome can come to the front by itself when it starts or opens a tab. */
+  obstacle?(): string | null;
+  /** Where the pointer is, which may be outside the page, or null when it is not known. */
+  position(): Promise<Point | null>;
   move(context: InputContext, path: readonly PathPoint[]): Promise<void>;
   /** Checks what the page cannot show: the pointer is there and the window is in the foreground. */
   confirm(context: InputContext, at: Point): Promise<void>;

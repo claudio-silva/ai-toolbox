@@ -129,7 +129,8 @@ describe('work waits for the user to be away', () => {
     const { s, source, notice } = await start();
     const { epoch } = s;
     const session = await s.open();
-    source.emit();
+    touchAt(source, 3, ({ params }) => params.type === 'mouseMoved');
+    await s.run([{ open: 'home' }, { click: 'button:Pesquisar' }], { session });
     // A correction of the clock of the machine does not change the wait.
     s.clock.correct(-2 * HOUR);
     expect(s.service.status(CLIENT)).toMatchObject({ manual: 'user_active', epoch: epoch + 1, userAwayIn: 300 });
@@ -155,6 +156,18 @@ describe('work waits for the user to be away', () => {
     s.clock.advance(MINUTE);
     expect(await again.finish(waiting)).toMatchObject({ status: 'done' });
     expect(again.log().filter(({ kind }) => kind.startsWith('manual_'))).toMatchObject([{ reason: 'user_active' }, { kind: 'manual_end', reason: 'user_away' }]);
+  });
+
+  it('there is no notice when the user arrives between two pieces of work, nor after a restart', async () => {
+    const { s, source, notice } = await start();
+    const session = await s.open();
+    await s.run([{ open: 'home' }], { session });
+    source.emit();
+    await s.until(() => s.log().at(-1)!.kind === 'manual_start');
+    expect([s.service.status(CLIENT).manual, notice.text]).toEqual(['user_active', null]);
+    await t.stop(s);
+    const { s: again, notice: shown } = await start({ dataDir: s.dataDir, options: { clock: s.clock } });
+    expect([again.service.status(CLIENT).manual, shown.text]).toEqual(['user_active', null]);
   });
 
   it('a request made while the user is there waits without a notice, for as long as it takes, and a withdrawal goes first', async () => {
@@ -258,6 +271,28 @@ describe('work waits for the user to be away', () => {
     const left = await t.pages();
     expect(left).toHaveLength(before + 2);
     expect(left.find((one) => one.targetId === targetId)?.url).toBe(`${t.market.url}/messages`);
+  });
+
+  it('Chrome neither opens nor gets a tab while a program occupies the whole screen, or before the user is away', async () => {
+    let obstacle: string | null = 'the whole screen';
+    const input = (channel: ConstructorParameters<typeof CdpInput>[0]) => Object.assign(new CdpInput(channel), { obstacle: () => obstacle });
+    const { s, source } = await start({ options: { input } });
+    const { epoch } = s;
+    const refused = { status: 'stopped', stoppedAt: { reason: 'moved', acted: false, detail: 'the whole screen' } };
+    expect(await s.run([{ open: 'home' }], { epoch })).toMatchObject(refused);
+    expect([s.service.status(CLIENT).connected, t.wire.sent]).toEqual([false, []]);
+    obstacle = null;
+    // Nobody can have used Chrome since that decision.
+    expect(await s.run([{ open: 'home' }], { epoch })).toMatchObject({ status: 'done' });
+    s.rest();
+    const before = await t.pages();
+    obstacle = 'the whole screen';
+    expect(await s.run([{ open: 'home' }])).toMatchObject(refused);
+    expect(await t.pages()).toEqual(before);
+    source.emit();
+    await t.stop(s);
+    const { s: again } = await start({ dataDir: s.dataDir, options: { clock: s.clock } });
+    expect(again.service.status(CLIENT)).toMatchObject({ connected: false, userAwayIn: 300 });
   });
 
   it('the input of the service itself is never taken for the user', async () => {

@@ -252,6 +252,8 @@ export class Sessions {
   private enterManual(manual: Manual, reason: string, detail: string): Promise<void> {
     const before = this.manual;
     const { entering } = this;
+    // Before the other, so that a notice never appears after a restart for something that did not happen.
+    this.store.set('interrupted', this.busy || (before !== null && this.store.get('interrupted') === 1) ? 1 : 0);
     this.store.set('manual', MANUAL.indexOf(manual));
     this.validSince = this.store.increment('epoch');
     const error = new StopError('user_active', detail);
@@ -273,10 +275,14 @@ export class Sessions {
     return this.entering;
   }
 
-  /** While somebody else asked for the browser there is no notice, because the user already has it. */
+  /**
+   * Only for work that was interrupted, because the user does not need to know of anything else. While they asked for
+   * the browser there is none either: they already have it.
+   */
   private showNotice(manual: Manual | null): void {
     const { userNotice, watchNotice, policy } = this.config;
-    if (manual === 'user_active') this.notice.show(userNotice.replace('{minutes}', String(Math.ceil(policy.userQuietMs / 60_000))));
+    if (this.store.get('interrupted') === 0) this.notice.hide();
+    else if (manual === 'user_active') this.notice.show(userNotice.replace('{minutes}', String(Math.ceil(policy.userQuietMs / 60_000))));
     else if (manual === 'watch_failed') this.notice.show(watchNotice);
     else this.notice.hide();
   }
@@ -327,7 +333,7 @@ export class Sessions {
         if (presence.failed) presence.restart();
         if (presence.failed) throw new StopError('user_active', 'the user still cannot be detected');
         try {
-          await gate.connect();
+          await gate.connect({ byUser: true });
           check();
         } catch (error) {
           await gate.disconnect();
@@ -484,6 +490,8 @@ export class Sessions {
     const network = await this.askNetwork(request.mode, signal);
     signal.throwIfAborted();
     if (!network || network.operator !== config.homeOperator) throw this.refuse('forbidden', 'network', 'the internet connection is not the one of the home, or could not be confirmed');
+    const { obstacle } = this.gate;
+    if (obstacle) throw this.refuse('moved', 'screen', obstacle);
     const isNew = !this.gate.connected;
     if (isNew) await this.reconnect(signal);
     if (!site.simulated && !site.general && !this.gate.trusted) throw this.refuse('forbidden', 'chrome-check', 'Chrome did not pass the self-check');
@@ -532,17 +540,20 @@ export class Sessions {
     }
   }
 
-  /** Chrome was closed or restarted, as after a manual intervention, so earlier decisions are no longer valid. That includes the request that is waiting for it. */
+  /** Chrome was closed or restarted, as after a manual intervention, so earlier decisions are no longer valid. That includes the request that is waiting for it. The first time, nobody can have used it. */
   private async reconnect(signal: AbortSignal): Promise<void> {
+    const isFirst = !this.gate.tried;
     try {
       const facts = await this.gate.connect();
       signal.throwIfAborted();
-      this.validSince = this.store.increment('epoch');
-      this.journal.epoch = this.validSince;
+      const epoch = this.store.increment('epoch');
+      if (!isFirst) this.validSince = epoch;
+      this.journal.epoch = epoch;
       this.journal.append('service_start', { ...facts, policy: policyFacts(this.config) });
     } catch (error) {
       await this.gate.disconnect();
       signal.throwIfAborted();
+      if (error instanceof StopError) throw error;
       throw new StopError('session_expired', `there is no connection to Chrome (${error instanceof Error ? error.message : String(error)})`);
     }
   }

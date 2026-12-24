@@ -14,6 +14,7 @@ import { MANUAL, policyFacts, Sessions, type NetworkProbe } from './sessions.ts'
 import { Store } from './store.ts';
 import { UserPresence, type InputSource, type ScreenNotice } from './user/presence.ts';
 import { SimulatedInputSource, SimulatedNotice } from './user/simulated.ts';
+import { WindowsMachine } from './windows/machine.ts';
 
 export interface ServiceOptions {
   config: Config;
@@ -45,7 +46,10 @@ export class Service {
   private readonly clock: Clock;
 
   private constructor(options: ServiceOptions & { secrets: Secrets }, store: Store, journal: Journal, governor: Governor) {
-    const { config, secrets, clock = systemClock, random = Math.random, input, probe = defaultProbe(config), machine = simulatedMachine(config) } = options;
+    const { config, secrets, clock = systemClock, random = Math.random, probe = defaultProbe(config) } = options;
+    const windows = config.input === 'windows' && !options.machine ? new WindowsMachine() : null;
+    const input = options.input ?? windows?.input;
+    const machine = options.machine ?? (windows ? { source: windows, notice: windows } : simulatedMachine(config));
     // Never 0, which is what the events of a real mouse carry.
     const mark = randomInt(1, 2 ** 31);
     this.config = config;
@@ -140,6 +144,8 @@ export class Service {
 
   private async connect(): Promise<Pick<JournalEvents['service_start'], 'chrome' | 'selfCheck'>> {
     if (this.sessions.manual !== null) return notRead('manual mode: Chrome was not contacted');
+    // Its window could come to the front of what the user is doing.
+    if (this.sessions.untilAway > 0) return notRead('the user is at the machine: Chrome starts with the first session');
     try {
       return await this.gate.connect();
     } catch (error) {
@@ -154,9 +160,9 @@ const notRead = (problem: string) => ({ chrome: { version: null, options: null, 
 /** Input through CDP goes to the page, and not through the mouse that the user shares. */
 const isApart = (config: Config) => Object.values(config.sites).every((site) => site.simulated || site.general);
 
-/** Without a way to notice the user, no strict site can be used, except simulated ones. */
+/** Without the input of Windows nobody notices the user, so no strict site can be used, except simulated ones. */
 function simulatedMachine(config: Config): { source: InputSource; notice: ScreenNotice } {
-  if (!isApart(config)) throw new Error('strict sites need a way to notice the user, which does not exist yet');
+  if (!isApart(config)) throw new Error('strict sites need the input of Windows, which is also what notices the user');
   return { source: new SimulatedInputSource(), notice: new SimulatedNotice() };
 }
 

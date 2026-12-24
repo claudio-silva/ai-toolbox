@@ -13,6 +13,7 @@ An [MCP](https://modelcontextprotocol.io) server that gives AI agents a real Goo
 
 - Node.js 24.19 or later.
 - Google Chrome, or Chromium. If it is not in a usual location, set `VIRTUAL_WEB_USER_CHROME` to the path of the executable.
+- Only for [the real mouse and keyboard on Windows](#the-real-mouse-and-keyboard-on-windows): the `koffi` package, installed next to the program.
 
 See [Platforms](#platforms) for what was tested on each operating system.
 
@@ -87,7 +88,7 @@ All text is typed one character at a time, at 5 to 8 characters per second. The 
 - **Line breaks** are typed with Shift+Enter in every multi-line text field, because Enter alone sends the text in many message boxes. After each one, the service checks that the field contains the line break. If it does not, the run stops and reports that the site may have sent the text.
 - **A text with line breaks is refused** in a field that accepts a single line.
 - **A text that needs more time than the session has left** is refused before the first character.
-- **Characters without a key of their own,** such as accented letters, `€`, and emoji, are entered whole, one at a time, at the same pace.
+- **Characters without a key of their own,** such as accented letters, `€`, and emoji, are entered whole, one at a time, at the same pace. With [the real keyboard](#the-real-mouse-and-keyboard-on-windows), accented letters and symbols use the keys of the active layout, including dead keys and AltGr, and only the characters that the layout lacks are entered whole.
 
 ### Uploading and downloading files
 
@@ -135,6 +136,30 @@ The service accepts only a loopback or a [Tailscale](https://tailscale.com) addr
 
 Every request needs a valid key. Requests that carry an `Origin` header, as those from web pages do, are refused, and so are those with an unexpected `Host`.
 
+### The real mouse and keyboard on Windows
+
+By default, input reaches Chrome through the DevTools Protocol and does not use the pointer of the machine. On Windows, `"input": "windows"` in the configuration file makes the service use the mouse and the keyboard of the machine instead, which it then shares with you:
+
+- **Before it starts,** it waits until nobody has used the mouse or the keyboard for 5 minutes. It asks nothing and shows nothing. Chrome does not start before that either, unless you run `pause` or `resume`.
+- **When you touch the mouse or the keyboard during its work,** it stops at once and releases whatever it was holding. A notice appears at the top of the screen, without taking the focus, only if you interrupted the work of an agent. An interrupted drag therefore ends where the pointer is, which may change the page. The interrupted run ends with the reason `user_active` and is not continued.
+- **After 5 minutes without activity,** it removes any notice and accepts new work by itself. It does not resume while a key or a button is held.
+
+Input that arrives through remote access counts as yours. Watching the screen remotely, without using the mouse or the keyboard, does not. Touch and pens are noticed too, but this was only verified with simulated ones.
+
+The library that calls Windows, [koffi](https://koffi.dev), is native, so it cannot be part of the single file. Install it once, in the folder of the program:
+
+```powershell
+npm install --prefix "C:\path\to\folder" --ignore-scripts koffi@3.5.1
+```
+
+The service has these requirements:
+
+- It must run in your desktop session. A Windows service or a remote shell has no desktop, and the program refuses to start there. `scripts/windows-setup.ps1` can create a scheduled task that starts it when you sign in. Without `-Apply`, the script only shows what it would change and how to undo it. Several parts are written as one quoted list, as in `-Apply "Koffi,Task"`, and `-Undo` restores only what the script changed. If other machines use the service, the firewall rule admits all the addresses of Tailscale, unless you indicate which ones with `-Admit`, as in `-Admit 100.101.102.103 -Apply Firewall`.
+- No key may remain pressed, as can happen when a remote connection is lost: the service waits until it is released.
+- The session must not be locked, and the window of Chrome must be visible. Before it works, the service puts its Chrome in front, which then **covers what you left open**, and clicks an empty part of the title bar to obtain the focus. If Chrome was minimised, it returns to its previous size. No other window is changed or closed, and Chrome does not stay on top of the ones that you open later. If a window occupies the whole screen, such as a video, the service neither covers it nor starts Chrome: the run ends with the reason `moved` and can be requested again later.
+- A file window that Chrome left open, for example after an interrupted upload, is closed before the next action.
+- The files of one upload must have different names, which together cannot exceed 255 characters, because of the file window of Windows.
+
 ### Configuration reference
 
 | Field | Meaning | Default |
@@ -142,6 +167,7 @@ Every request needs a valid key. Requests that carry an `Origin` header, as thos
 | `listen.host`, `listen.port` | Address of the service | `127.0.0.1`, `4720` |
 | `listen.names` | Additional host names accepted in requests | none |
 | `dataDir` | Folder for the Chrome profile, the keys, and the log, relative to the file | `serve` in the [data folder](#data-and-privacy) |
+| `input` | `cdp`, through the DevTools Protocol, or `windows`, with [the real mouse and keyboard](#the-real-mouse-and-keyboard-on-windows) | `cdp` |
 | `chrome.executable` | Path of Chrome | found automatically |
 | `chrome.connection` | How the service controls Chrome: `port` or `pipe`; see [Machines shared with others](#machines-shared-with-others) | `port` |
 | `chrome.headless` | Runs Chrome without a window | only without a display |
@@ -190,9 +216,9 @@ With `port`, agents cannot open the address of that port in the browser.
 
 - **An agent can act with your sign-ins.** Within the sites that you allow, nothing asks for confirmation before a purchase, a message, or a deletion. Restrict the sites, or do not sign in to accounts that matter. By default, any address is reachable, including those of your local network.
 - **Pages can try to mislead an agent.** The tools describe page content as data rather than instructions, but this does not prevent every attempt.
-- **Sites can detect the automation.** With the default connection, Chrome itself reports `navigator.webdriver` as `false`, as it does for any Chrome that was started with a fixed debugging port; with `pipe`, it reports `true`. The service does not change what Chrome reports, and disguises nothing. Sites can recognise the automation by other means: for example, the input arrives through the DevTools Protocol, which a page may distinguish from a physical mouse. Some sites will refuse the browser. Respect their terms of use.
+- **Sites can detect the automation.** With the default connection, Chrome itself reports `navigator.webdriver` as `false`, as it does for any Chrome that was started with a fixed debugging port; with `pipe`, it reports `true`. The service does not change what Chrome reports, and disguises nothing. Sites can recognise the automation by other means: for example, input that arrives through the DevTools Protocol may be distinguishable from a physical mouse, and a character that the keyboard layout lacks arrives without a key. Some sites will refuse the browser. Respect their terms of use.
 - **Verification challenges are not solved.** When a known one appears, including those that pass by themselves, the session ends and the agent has to ask for your help.
-- **Your own mouse does not stop the agents.** Their input does not use the pointer of the system, so both can act at the same time in the agents' window. Run `pause` first.
+- **Your own mouse does not stop the agents,** except with [the real mouse and keyboard](#the-real-mouse-and-keyboard-on-windows). Otherwise their input does not use the pointer of the system, so both can act at the same time in the agents' window. Run `pause` first.
 - **One session at a time.** Other agents wait in the queue. A session ends after 5 minutes without use, after one hour, or when its tab is closed. A request leaves the queue without being executed if its agent disconnects or stops asking for the result for two minutes.
 - **Each session begins in a new tab,** and the tab of the previous one is closed, unless you took it to another address. Your own tabs in that window are not closed. Links that open a new tab are followed in the same one, and windows opened by scripts are closed and reported. Sign-in through a pop-up window requires `pause`.
 - **Very large pages cannot be read.** A page with tens of thousands of elements, or with hundreds of nested levels, results in an error that indicates it.
@@ -209,9 +235,9 @@ With `port`, agents cannot open the address of that port in the browser.
 
 | System | State |
 | --- | --- |
-| Linux | Tested with Chromium 159, without a window. Not tested with a visible window or with Google Chrome itself. |
+| Linux | Tested with Chromium 159, without a window. With Google Chrome 159, also without a window, only opening and reading a page was tried. Not tested with a visible window. |
 | macOS | Supported by the code, but not tested. |
-| Windows | Not tested. `aitools` does not install on native Windows; run `serve`, or configure `mcp`, with Node.js directly. |
+| Windows | Tested on one machine with Windows 11 and Google Chrome 159, with a visible window and `"input": "windows"`, against the simulated site. `"input": "cdp"` was not tested there. `aitools` does not install on native Windows; run `serve`, or configure `mcp`, with Node.js directly. |
 
 ## Development
 

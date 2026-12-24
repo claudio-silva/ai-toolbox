@@ -17,6 +17,7 @@ const name = z.string().regex(/^[a-z0-9][a-z0-9_.-]*$/i, 'must have only letters
 const fileSchema = z.strictObject({
   listen: z.strictObject({ host: z.string().default('127.0.0.1'), port: z.int().min(0).max(65_535).default(4720), names: z.array(z.string()).default([]) }).prefault({}),
   dataDir: z.string().optional(),
+  input: z.enum(['cdp', 'windows']).default('cdp'),
   chrome: z.strictObject({ executable: z.string().optional(), connection: connectionSchema.optional(), headless: z.boolean().optional(), flags: z.array(z.string()).default([]) }).prefault({}),
   sites: z.record(name, z.strictObject({ policy: z.literal('general').default('general'), origins: z.union([z.literal('*'), z.array(originPattern).min(1)]), except: z.array(originPattern).default([]), maxMinutes: z.number().positive().max(600).optional() })).refine((sites) => Object.keys(sites).length > 0, 'needs at least one site'),
   clients: z.record(name, z.strictObject({ sites: z.array(name).min(1).optional(), uploadDir: z.string().optional(), manual: z.boolean().default(false) })).refine((clients) => Object.keys(clients).length > 0, 'needs at least one client'),
@@ -66,9 +67,10 @@ function chosenConnection(): 'port' | 'pipe' {
   return parsed.data;
 }
 
-function install({ listen, chrome, sites, clients }: InstallationFile, folder: string, base: string): Installation {
+function install({ listen, input: inputKind, chrome, sites, clients }: InstallationFile, folder: string, base: string): Installation {
   for (const own of ['data', 'chrome-profile', 'uploads']) makePrivate(join(folder, own));
   const headless = chrome.headless ?? !hasDisplay();
+  if (inputKind === 'windows' && headless) throw new Error('the input of Windows needs a Chrome with a window, and "headless" is true');
   const uploads = (client: string, chosen: string | undefined) => {
     const path = chosen === undefined ? join(folder, 'uploads', client) : resolve(base, chosen);
     mkdirSync(path, { recursive: true });
@@ -83,6 +85,7 @@ function install({ listen, chrome, sites, clients }: InstallationFile, folder: s
     node: 'local',
     listen,
     dataDir: join(folder, 'data'),
+    input: inputKind,
     chrome: {
       executable: chrome.executable ?? findChrome(),
       profileDir: join(folder, 'chrome-profile'),

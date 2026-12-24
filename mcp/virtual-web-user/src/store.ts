@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS free_tabs (target TEXT PRIMARY KEY) STRICT;
 CREATE TABLE IF NOT EXISTS recipes (client TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL, PRIMARY KEY (client, name)) STRICT;
 `;
 
-type Counter = 'epoch' | 'generation' | 'manual' | 'lastInput' | 'refs' | 'journal';
+type Counter = 'epoch' | 'generation' | 'manual' | 'interrupted' | 'lastInput' | 'refs' | 'journal';
 
 /**
  * The state that has to survive a crash: counters, idempotency keys and the register of effects.

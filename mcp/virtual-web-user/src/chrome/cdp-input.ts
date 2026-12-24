@@ -1,6 +1,6 @@
 import { StopError } from '../errors.ts';
 import type { InputContext, InputDriver, Key, PathPoint } from '../input/driver.ts';
-import type { Point } from '../protocol.ts';
+import type { Point, Rect } from '../protocol.ts';
 import type { Params } from './connection.ts';
 import type { InputMethod } from './methods.ts';
 
@@ -8,6 +8,17 @@ import type { InputMethod } from './methods.ts';
 export interface InputChannel {
   send(method: InputMethod, params: Params): Promise<unknown>;
   once(event: string, listener: (params: Params) => void): void;
+  /** The size of the page in physical and in CSS pixels. */
+  measure(): Promise<{ layoutViewport: Size; cssLayoutViewport: Size }>;
+  /** The number of the process that has the windows of Chrome. */
+  browserProcess(): Promise<number>;
+  /** The place of the window of the page, as Chrome measures it. */
+  bounds(): Promise<Rect>;
+}
+
+interface Size {
+  clientWidth: number;
+  clientHeight: number;
 }
 
 const KEYS: Record<Key, Params> = {
@@ -43,8 +54,8 @@ export class CdpInput implements InputDriver {
     return site.simulated || site.general !== undefined;
   }
 
-  position(): Point | null {
-    return this.at;
+  position(): Promise<Point | null> {
+    return Promise.resolve(this.at);
   }
 
   async move(context: InputContext, path: readonly PathPoint[]): Promise<void> {

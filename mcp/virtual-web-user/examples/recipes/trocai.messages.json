@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "description": "List the conversations, with the last message of each one.",
+  "site": "trocai",
+  "mode": "read",
+  "steps": [{ "open": "messages" }, { "look": { "scope": "main", "as": "conversations" } }]
+}

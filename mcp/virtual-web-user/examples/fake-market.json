@@ -1,0 +1,125 @@
+{
+  "version": "fake-market-1",
+  "node": "local",
+  "listen": { "host": "127.0.0.1", "port": 4020 },
+  "dataDir": "./.data/service",
+  "chrome": { "executable": "/path/to/chromium", "profileDir": "./.data/profile" },
+  "homeOperator": "simulated",
+  "sites": {
+    "trocai": {
+      "simulated": true,
+      "origins": ["http://127.0.0.1:4010"],
+      "excludedPaths": ["/__control*", "/api/*", "/static/*"],
+      "entries": { "home": "/", "new-listing": "/anuncios/novo", "my-listings": "/os-meus-anuncios", "messages": "/mensagens", "orders": "/encomendas", "feed": "/feed" },
+      "navigable": [
+        "/",
+        "/pesquisa",
+        "/pesquisa?q=*",
+        "/feed",
+        "/os-meus-anuncios",
+        "/mensagens",
+        "/mensagens/{object}",
+        "/encomendas",
+        "/anuncios/{object}",
+        "/publicacoes/*",
+        "/utilizadores/*"
+      ],
+      "rules": [
+        { "role": "button", "name": ["Aceitar cookies", "Só os necessários", "Cancelar", "Fechar"], "class": "navigation" },
+        { "role": "searchbox", "name": "Pesquisar artigos", "class": "navigation" },
+        { "role": "button", "name": "Pesquisar", "class": "navigation", "opensPage": true, "submits": "/pesquisa" },
+        { "page": "/anuncios/*", "role": "button", "name": "Mais opções", "class": "navigation" },
+        { "page": "/anuncios/*", "role": "menuitem", "name": "Ver todos os anúncios", "class": "navigation", "opensPage": true },
+        { "role": "button", "name": ["Destacar anúncio", "Terminar sessão"], "class": "forbidden" }
+      ],
+      "challenges": [{"type": "captcha", "visible": "heading:Confirme que é uma pessoa"}, {"type": "login", "page": "/entrar"}],
+      "operations": {
+        "version": "trocai-1",
+        "account": { "at": "css:[data-account]", "is": "Ana Vendedora" },
+        "dismiss": ["button:Só os necessários", "button:Fechar"],
+        "listings": {
+          "entry": "my-listings",
+          "row": "css:[data-listing]",
+          "link": "/anuncios/{object}",
+          "status": "css:[data-status]",
+          "active": "Ativo",
+          "withdrawn": "Removido",
+          "count": "css:[data-total]"
+        },
+        "view": {
+          "object": { "at": "css:[data-reference]" },
+          "fields": {
+            "title": "css:[data-field=title]",
+            "description": "css:[data-field=description]",
+            "price": "css:[data-field=price]",
+            "category": "css:[data-field=category]",
+            "condition": "css:[data-field=condition]",
+            "offers": { "at": "css:[data-field=offers]", "checked": "Sim", "unchecked": "Não" },
+            "shipping": { "at": "css:[data-field=shipping]", "checked": "Sim", "unchecked": "Não" },
+            "pickup": { "at": "css:[data-field=pickup]", "checked": "Sim", "unchecked": "Não" }
+          },
+          "photo": "css:[data-gallery]"
+        },
+        "publish": {
+          "entry": "new-listing",
+          "form": {
+            "fields": {
+              "title": { "at": "textbox:Título" },
+              "description": { "at": "textbox:Descrição" },
+              "price": { "at": "textbox:Preço (€)", "as": "decimal", "spends": "price" },
+              "category": { "at": "combobox:Categoria", "as": "choice", "empty": "Escolher" },
+              "condition": { "at": "combobox:Estado", "as": "choice", "empty": "Escolher" },
+              "offers": { "at": "checkbox:Aceito propostas", "as": "check" },
+              "shipping": { "at": "checkbox:Envio por correio", "as": "check" },
+              "pickup": { "at": "checkbox:Entrega em mão", "as": "check" }
+            },
+            "hidden": { "category": "category" },
+            "submit": { "button": "button:Publicar", "to": "script" },
+            "savesOnlyWhenSubmitted": true
+          },
+          "photos": { "button": "button:Carregar fotografias", "thumbnail": "img:Miniatura da fotografia" },
+          "landing": "/anuncios/{object}"
+        },
+        "edit": {
+          "open": "css:main button[data-href$=\"/editar\"]",
+          "page": "/anuncios/{object}/editar",
+          "object": { "at": "css:[data-reference]" },
+          "form": {
+            "fields": {
+              "title": { "at": "textbox:Título" },
+              "description": { "at": "textbox:Descrição" },
+              "price": { "at": "textbox:Preço (€)", "as": "decimal", "spends": "price" },
+              "category": { "at": "combobox:Categoria", "as": "choice", "empty": "Escolher" },
+              "condition": { "at": "combobox:Estado", "as": "choice", "empty": "Escolher" },
+              "offers": { "at": "checkbox:Aceito propostas", "as": "check" },
+              "shipping": { "at": "checkbox:Envio por correio", "as": "check" },
+              "pickup": { "at": "checkbox:Entrega em mão", "as": "check" }
+            },
+            "hidden": { "category": "category" },
+            "submit": { "button": "button:Guardar alterações", "to": "script" },
+            "savesOnlyWhenSubmitted": true
+          },
+          "thumbnail": "img:Miniatura da fotografia",
+          "landing": "/anuncios/{object}"
+        },
+        "withdraw": {
+          "button": "button:Remover",
+          "to": "script",
+          "confirm": { "dialog": "dialog:Remover anúncio?", "object": {"at": "css:[data-confirm-reference]", "is": "Referência: {object}"}, "button": "button:Confirmar remoção", "to": "script" }
+        },
+        "message": {
+          "entry": "messages",
+          "link": "/mensagens/{object}",
+          "object": { "at": "css:[data-reference]" },
+          "item": "css:[data-message]",
+          "id": "data-message",
+          "own": "css:[data-from=seller]",
+          "text": "css:[data-text]",
+          "form": { "fields": {"text": {"at": "textbox:Mensagem"}}, "submit": {"button": "button:Enviar", "to": "script"}, "savesOnlyWhenSubmitted": true }
+        }
+      }
+    }
+  },
+  "accounts": { "trocai-main": {"site": "trocai", "createdAt": "2026-01-15"} },
+  "clients": { "demo": {"accounts": ["trocai-main"], "modes": ["read", "write", "withdraw"], "maxPriority": 1, "uploadDir": "./.data/photos", "manual": true} }
+}

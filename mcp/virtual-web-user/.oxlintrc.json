@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "eslint/eqeqeq": "error",
+    "promise/always-return": ["error", { "ignoreLastCallback": true }],
+    "unicorn/require-post-message-target-origin": "off",
+    "import/no-unassigned-import": "off",
+    "eslint/no-await-in-loop": "off",
+    "eslint/no-shadow": "off"
+  },
+  "ignorePatterns": ["dist", "node_modules", "fake-market/src/client"]
+}

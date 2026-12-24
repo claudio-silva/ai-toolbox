@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Read a conversation.",
+  "site": "trocai",
+  "mode": "read",
+  "params": { "conversation": { "type": "id" } },
+  "steps": [
+    { "open": "messages" },
+    { "open": "/mensagens/{{conversation}}" },
+    { "look": { "scope": { "role": "region", "css": "main section" }, "as": "conversation" } }
+  ]
+}

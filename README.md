@@ -7,7 +7,7 @@ Every tool here exists because I needed it in real work. Each one is small, focu
 ## What you get
 
 - **Creative and media work.** Generate and edit images, remove backgrounds and drive design apps, all from the conversation.
-- **Browser automation.** Give your agent a real browser to test your app end to end or to inspect and debug live pages.
+- **Browser automation.** Give your agent a real browser to use websites, to test your app end to end, or to inspect and debug live pages.
 - **Multi-agent work and cost control.** Delegate to subagents and remote machines, and keep each task on the cheapest model that can handle it.
 - **Shared machines.** Let several agents work on one machine without their test suites and builds getting in each other's way.
 - **Prompt engineering.** Building and optimizing prompts and skills for agents and subagents.
@@ -95,6 +95,24 @@ Usage, settings, and permissions are in the [heavy-job-queue README](mcp/heavy-j
 
 ---
 
+### virtual-web-user: a real browser for your agent
+
+[`virtual-web-user`](mcp/virtual-web-user/) is an MCP server that lets your agent operate a real Google Chrome through mouse and keyboard input. It needs Node.js and Chrome, and no configuration.
+
+- **Several steps in one call.** Open a page, fill in a form, submit it, and check the result, with compact outlines instead of HTML.
+- **Verified results.** Each action can state what should happen, and a run stops at the first step that fails, with the reason.
+- **One browser for all your agents.** They share a dedicated Chrome, separate from yours, through a queue.
+- **You can take over.** Pause the agents, sign in or complete a verification yourself, and hand the browser back.
+- **Local or remote.** Run the browser on another machine, with a key and a list of sites for each client.
+
+```sh
+aitools install virtual-web-user
+```
+
+Configuration, data handling, and limitations are in the [virtual-web-user README](mcp/virtual-web-user/README.md).
+
+---
+
 ## SKILLS
 
 ---
@@ -149,7 +167,7 @@ This repository doubles as a template. [`aitools`](https://github.com/claudio-si
 
 This is my personal collection, so I'm not expecting anyone to contribute new tools. But pull requests that improve what is already here are welcome:
 
-- fixes for bugs or outdated instructions in a skill or in `imagen`;
+- fixes for bugs or outdated instructions in a skill or in an MCP server;
 - corrections where a skill's guidance no longer matches how an agent platform behaves;
 - clearer documentation.
 

@@ -1,0 +1,5 @@
+packages:
+  - .
+# The script only replaces a wrapper by the binary of esbuild, which works without it.
+allowBuilds:
+  esbuild: false

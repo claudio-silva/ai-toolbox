@@ -3,7 +3,7 @@ import { classify, refuseAddress, refuseMode } from './classify.ts';
 import { Controls, isUsable, placeOf, POLL_MS, type Place } from './controls.ts';
 import type { Decision } from './decision.ts';
 import { StopError } from './errors.ts';
-import { prepareUpload } from './files.ts';
+import type { Upload } from './files.ts';
 import { addressFrom, classifyGeneral, whyNot } from './general.ts';
 import type { Gate } from './gate.ts';
 import { cssInCondition, evaluate, type Condition, type Evaluation } from './page/condition.ts';
@@ -31,18 +31,18 @@ export class Executor {
   private readonly plan: Plan;
   private readonly clock: Clock;
   private readonly random: Random;
-  private readonly folders: { upload: string | undefined; work: string };
+  private readonly prepare: (files: readonly string[]) => Upload;
   private readonly controls: Controls;
   private readonly data: Record<string, unknown> = {};
 
-  constructor(parts: { gate: Gate; session: Session; plan: Plan; clock: Clock; random: Random; folders: { upload: string | undefined; work: string } }) {
+  constructor(parts: { gate: Gate; session: Session; plan: Plan; clock: Clock; random: Random; prepare: (files: readonly string[]) => Upload }) {
     const { gate, session, plan, clock, random } = parts;
     this.gate = gate;
     this.session = session;
     this.plan = plan;
     this.clock = clock;
     this.random = random;
-    this.folders = parts.folders;
+    this.prepare = parts.prepare;
     this.controls = new Controls({
       gate,
       session,
@@ -273,7 +273,7 @@ export class Executor {
   }
 
   private async upload(step: StepOf<'upload'>): Promise<void> {
-    const { paths, cleanup } = prepareUpload(this.folders.upload, step.files, this.folders.work);
+    const { paths, cleanup } = this.prepare(step.files);
     const images: Target = [{ role: 'img' }];
     // A form may only send them when it is submitted, in a later step.
     this.session.cleanups.push(cleanup);

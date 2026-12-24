@@ -14,6 +14,7 @@ import type { RunResult } from './result.ts';
 import { Runs } from './runs.ts';
 import { MANUAL, NOT_CHECKED, policyFacts, Sessions, type NetworkProbe } from './sessions.ts';
 import { Store } from './store.ts';
+import { Uploads } from './uploads.ts';
 import { UserPresence, type InputSource, type ScreenNotice } from './user/presence.ts';
 import { SimulatedInputSource, SimulatedNotice } from './user/simulated.ts';
 import { WindowsMachine } from './windows/machine.ts';
@@ -44,6 +45,8 @@ export class Service {
   readonly sessions: Sessions;
   readonly recipes: Recipes;
   readonly runs: Runs;
+  readonly uploads: Uploads;
+  private readonly stopping = new AbortController();
   private readonly store: Store;
   private readonly clock: Clock;
 
@@ -65,7 +68,8 @@ export class Service {
     const presence = new UserPresence({ source: machine.source, mark, clock, saved });
     this.sessions = new Sessions({ config, clock, random, journal, governor, store, gate: this.gate, probe, presence, notice: machine.notice });
     this.recipes = new Recipes(config, store);
-    this.runs = new Runs({ config, secrets, clock, random, journal, governor, store, gate: this.gate, sessions: this.sessions, recipes: this.recipes });
+    this.uploads = new Uploads({ config, store, clock });
+    this.runs = new Runs({ config, secrets, clock, random, journal, governor, store, gate: this.gate, sessions: this.sessions, recipes: this.recipes, uploads: this.uploads });
   }
 
   static async start(options: ServiceOptions): Promise<Service> {
@@ -93,6 +97,7 @@ export class Service {
 
       const service = new Service({ ...options, secrets }, store, journal, governor);
       journal.append('service_start', { ...(await service.connect()), policy: policyFacts(config) });
+      void service.uploads.keepPruned(service.stopping.signal);
       return service;
     } catch (error) {
       store.close();
@@ -137,6 +142,7 @@ export class Service {
   }
 
   async stop(): Promise<void> {
+    this.stopping.abort();
     await this.sessions.stop();
     await this.gate.close();
     this.store.set('journal', this.journal.length);

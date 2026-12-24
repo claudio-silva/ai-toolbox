@@ -48,6 +48,7 @@ flowchart LR
 | `src/server.ts` | The HTTP API, authentication, and checks of `Host` and `Origin` |
 | `src/service.ts`, `src/sessions.ts`, `src/runs.ts` | Startup, the queue, and the execution of requests |
 | `src/executor.ts` | The steps |
+| `src/uploads.ts`, `src/files.ts` | The files that clients send, their removal, and the copies made for each upload |
 | `src/gate.ts` | The only path from the steps to Chrome |
 | `src/hand.ts`, `src/input/` | Movement, clicks, and typing |
 | `src/windows/` | The real mouse and keyboard of Windows, the watch of the user, and the notice |
@@ -127,6 +128,14 @@ The pointer has to move as a person would move it. This is a requirement of the 
 **Priority.** Scheduled tasks run below the normal priority unless their settings specify another, so `windows-setup.ps1` sets it. At the default one, with both cores of the test machine busy, the watch once could not start within 15 seconds, and the main thread received the events of the user late. The mouse of the user was not slower: in both cases, an event took a median of 0.7 ms.
 
 **Uploads.** The driver operates the file window with the keyboard: first the folder, and then the names of the files. The name box drops whatever exceeds 255 characters, without an error, so longer lists are refused, and the text is read back before Enter. This window is typed faster than a page, since no page can observe it. While it is open, Chrome receives no input. An upload that is interrupted can leave it open, even if it had not appeared yet at that moment, so the driver closes any file window of its Chrome before it starts an action.
+
+### Files sent by a client
+
+`PUT /uploads/<name>` has its own limit of 15 MB, so its route is registered before the limit of 1 MB that applies to all the others. The name is the hash of the content, which makes the request idempotent. Only the first bytes are checked to recognise a JPEG or a PNG; the picture is not decoded.
+
+The table `sent_files` records the path and the last use of each file that a client sent. This record, and not the form of the name, is what distinguishes these files from those of the owner: a file that was already in the folder is not recorded when a client sends the same content, so it is never removed. The record is written before the file, so that a file left by a crash is also removed. Every upload goes through `Uploads.prepare`, which renews the last use.
+
+`test/server.test.ts` covers the storage, the refusals, and the removal, on Linux. The route has not been tried on Windows.
 
 ### What does not reach the agent
 
@@ -232,7 +241,7 @@ With `input: "cdp"`, the input does not use the pointer of the system, so there 
 
 - The service refuses to listen on addresses other than loopback and Tailscale, and the client refuses to send a key over plain HTTP to any other address.
 - Every request needs a key. `Origin` is refused and `Host` is verified, which prevents a web page from using the service, including through DNS rebinding.
-- Uploads are limited to the folder of the client, and downloads are refused.
+- Uploads are limited to the folder of the client, and downloads are refused. A client can add to that folder only JPEG and PNG pictures, named after their hash.
 - The state folder and its files are accessible only to the user, except on Windows, where they inherit the permissions of the folder that contains them.
 - The project does not solve verification challenges, falsify browser characteristics, or rotate addresses. Contributions that add any of these will not be accepted.
 

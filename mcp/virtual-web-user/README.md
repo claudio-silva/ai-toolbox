@@ -148,7 +148,7 @@ All text is typed one character at a time, at 5 to 8 characters per second. The 
 
 ### Uploading and downloading files
 
-An agent can upload only files from one folder: `uploads/local` inside the [data folder](#data-and-privacy). Copy there what you want to be available.
+An agent can upload only files from one folder: `uploads/local` inside the [data folder](#data-and-privacy). Copy there what you want to be available. With [a browser on another machine](#sending-pictures), a program can also send pictures to that folder.
 
 Downloads are refused. The agent is informed of the name and the address of each refused file.
 
@@ -181,6 +181,26 @@ It prints its address and the path of `keys.json`, which contains a generated ke
 - **Directly, over Streamable HTTP**, at `/mcp`, with the header `Authorization: Bearer <key>`.
 
 The service distinguishes the agents that use the installed server, even when they share a key. Over Streamable HTTP the key is the only identity, so agents with the same key can use the sessions and read the results of one another. Create one client for each agent.
+
+### Sending pictures
+
+The files for `upload` have to be on the machine with the browser. A program can send a picture there through the HTTP API, with the key of its client:
+
+```sh
+photo=photo.jpg
+name="$(sha256sum "$photo" | cut -d ' ' -f 1).jpg"
+curl --fail -T "$photo" -H "Authorization: Bearer $KEY" "http://127.0.0.1:4720/uploads/$name"
+```
+
+The name is the SHA-256 of the file, in lowercase hexadecimal, followed by `.jpg` or `.png`. The `upload` step and the operations then refer to the file by that name.
+
+| Answer | Meaning |
+| --- | --- |
+| 204 | The file is in the client's `uploadDir`, either stored now or already there. |
+| 400 | The name is not valid, the content does not have that hash or is not a JPEG or PNG picture that matches the extension, or the folder has a different file with that name that no client sent. |
+| 413 | The file is larger than 15 MB. |
+
+A file sent this way is removed when it has not been used or sent again for 7 days. The service checks this when it starts and once a day. It never removes the files that you put in the folder yourself. There is no MCP tool for sending files.
 
 ### Network access
 
@@ -283,7 +303,7 @@ Everything stays on the machine that runs the service. The data folder is `~/.lo
 - `authorization-secrets.json`: only with [strict sites](#sites-with-the-strict-policy), the secrets that sign authorisations;
 - `allowed-sites.json`: the sites that you allow;
 - `data`: the log of actions, with the addresses that were visited, which is not trimmed, and the results of runs, which are kept for 90 days;
-- `uploads`: the files available for upload.
+- `uploads`: the files available for upload. Those [sent by a program](#sending-pictures) are removed after 7 days without use.
 
 On Linux and macOS, only your user can read these files. To erase all of them, run `stop` and delete the folder.
 

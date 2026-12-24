@@ -4,6 +4,8 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { StopError } from './errors.ts';
 
 export interface Upload {
+  /** The real path of each original. */
+  sources: string[];
   paths: string[];
   /** The SHA-256 of each copy, which is what the site receives. */
   digests: string[];
@@ -46,5 +48,5 @@ export function prepareUpload(uploadDir: string | undefined, files: readonly str
     return copy;
   });
   const digests = paths.map((path) => createHash('sha256').update(readFileSync(path)).digest('hex'));
-  return { paths, digests, cleanup: () => rmSync(folder, { recursive: true, force: true }) };
+  return { sources, paths, digests, cleanup: () => rmSync(folder, { recursive: true, force: true }) };
 }

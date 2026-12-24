@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS confirmed (
 CREATE TABLE IF NOT EXISTS held_tabs (target TEXT PRIMARY KEY, account TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS free_tabs (target TEXT PRIMARY KEY) STRICT;
 CREATE TABLE IF NOT EXISTS recipes (client TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL, PRIMARY KEY (client, name)) STRICT;
+CREATE TABLE IF NOT EXISTS sent_files (path TEXT PRIMARY KEY, used_at INTEGER NOT NULL) STRICT;
 `;
 
 type Counter = 'epoch' | 'generation' | 'manual' | 'interrupted' | 'lastInput' | 'refs' | 'journal';
@@ -202,6 +203,28 @@ export class Store {
 
   putRecipe(client: string, name: string, definition: string): void {
     this.db.prepare('INSERT INTO recipes VALUES (?, ?, ?) ON CONFLICT (client, name) DO UPDATE SET definition = excluded.definition').run(client, name, definition);
+  }
+
+  /** Remembers a file that a client sent, as opposed to those that the owner put in the folder. */
+  recordSentFile(path: string, now: number): void {
+    this.db.prepare('INSERT INTO sent_files VALUES (?, ?) ON CONFLICT (path) DO UPDATE SET used_at = excluded.used_at').run(path, now);
+  }
+
+  isSentFile(path: string): boolean {
+    return this.db.prepare('SELECT 1 FROM sent_files WHERE path = ?').get(path) !== undefined;
+  }
+
+  /** Does nothing for a file that no client sent. */
+  renewSentFile(path: string, now: number): void {
+    this.db.prepare('UPDATE sent_files SET used_at = ? WHERE path = ?').run(now, path);
+  }
+
+  sentFilesBefore(before: number): string[] {
+    return (this.db.prepare('SELECT path FROM sent_files WHERE used_at < ?').all(before) as { path: string }[]).map(({ path }) => path);
+  }
+
+  forgetSentFile(path: string): void {
+    this.db.prepare('DELETE FROM sent_files WHERE path = ?').run(path);
   }
 
   close(): void {

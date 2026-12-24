@@ -1,12 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { z } from 'zod';
 import { verifyAuthorization } from './authorization.ts';
 import type { Clock, Random } from './clock.ts';
 import { OPERATIONS, type Config, type Operations, type Secrets } from './config.ts';
 import { RequestError, StopError, type StopReason } from './errors.ts';
 import { Executor } from './executor.ts';
-import { prepareUpload } from './files.ts';
 import type { Gate } from './gate.ts';
 import { withDefaults } from './general.ts';
 import type { Governor } from './governor.ts';
@@ -18,6 +16,7 @@ import type { SessionRequest, Sessions } from './sessions.ts';
 import type { Recipes } from './recipes.ts';
 import { firstIssue, parseSteps } from './steps.ts';
 import type { EffectRow, Store } from './store.ts';
+import type { Uploads } from './uploads.ts';
 
 const name = z.string().min(1).max(200);
 const sessionFields = {
@@ -122,6 +121,7 @@ export class Runs {
   private readonly gate: Gate;
   private readonly sessions: Sessions;
   private readonly recipes: Recipes;
+  private readonly uploads: Uploads;
   private readonly runs = new Map<string, Run>();
   private readonly byKey = new Map<string, Run>();
   private readonly handles = new Map<string, Handle>();
@@ -137,6 +137,7 @@ export class Runs {
     gate: Gate;
     sessions: Sessions;
     recipes: Recipes;
+    uploads: Uploads;
   }) {
     this.config = parts.config;
     this.secrets = parts.secrets;
@@ -148,6 +149,7 @@ export class Runs {
     this.gate = parts.gate;
     this.sessions = parts.sessions;
     this.recipes = parts.recipes;
+    this.uploads = parts.uploads;
   }
 
   // Executions
@@ -184,9 +186,9 @@ export class Runs {
 
   private batch(client: string, run: string, steps: ReturnType<typeof parseSteps>, onStop: 'shot' | undefined): Work {
     const { clock, random, gate } = this;
-    const folders = { upload: this.config.clients[client]!.uploadDir, work: this.workDir };
+    const prepare = (files: readonly string[]) => this.uploads.prepare(client, files);
     const plan = { run, steps, onStop: onStop ?? null };
-    return { operation: null, perform: (session) => new Executor({ gate, session, plan, clock, random, folders }).run(this.sessions.epoch) };
+    return { operation: null, perform: (session) => new Executor({ gate, session, plan, clock, random, prepare }).run(this.sessions.epoch) };
   }
 
   private prepareOperation(client: string, run: string, request: OperationRequest, caller: Caller): { start: Start; work: Work } {
@@ -399,7 +401,7 @@ export class Runs {
       if (refusal) throw this.refuse('limit_reached', refusal.criterion, refusal.detail, refusal.retryAt);
     }
     if (!photos) return { authorization, photos: null };
-    const upload = prepareUpload(this.config.clients[client]!.uploadDir, photos, this.workDir);
+    const upload = this.uploads.prepare(client, photos);
     if (upload.digests.join() === authorization.photos!.join()) return { authorization, photos: upload };
     upload.cleanup();
     throw denied('the photos, or their order, are not the authorized ones');
@@ -412,10 +414,6 @@ export class Runs {
     if (Object.keys(approved).toSorted().join() !== names.join()) throw denied(`the authorization must include exactly these values: ${names.join(', ') || 'none'}`);
     if (Object.keys(values).toSorted().join() !== names.join() || names.some((name) => values[name] !== approved[name])) throw denied('the values of the request are not the authorized ones');
     for (const name of names) if (canonical(fields[name]!.as, approved[name]!) === null) throw denied(`${name} does not have a value of the declared type`);
-  }
-
-  private get workDir(): string {
-    return join(this.config.dataDir, 'uploads');
   }
 
   private refuse(reason: StopReason, criterion: string, detail: string, retryAt?: number): StopError {

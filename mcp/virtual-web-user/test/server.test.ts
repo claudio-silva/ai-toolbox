@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema, type ConfigInput } from '../src/config.ts';
 import { createApp, listen } from '../src/server.ts';
 import { Service } from '../src/service.ts';
-import { configFor, secretsFor } from './support/setup.ts';
+import { TestClock } from './support/clock.ts';
+import { configFor, PHOTOS, secretsFor } from './support/setup.ts';
 
 /** Nothing here needs Chrome: the port is closed on purpose. */
 const chrome = { endpoint: 'http://127.0.0.1:1' };
@@ -31,8 +33,10 @@ afterEach(async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-const call = (path: string, { headers = {}, ...init }: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
+const call = (path: string, { headers = {}, ...init }: { method?: string; headers?: Record<string, string>; body?: string | Uint8Array<ArrayBuffer> } = {}) =>
   createApp(service, { address: '127.0.0.1', port: 4020 }).request(`http://127.0.0.1${path}`, { ...init, headers: { host: '127.0.0.1:4020', authorization: `Bearer ${key}`, ...headers } });
+const send = (name: string, body: Buffer, headers = {}) => call(`/uploads/${name}`, { method: 'PUT', body: new Uint8Array(body), headers });
+const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const post = (path: string, body: unknown, headers = {}) => call(path, { method: 'POST', body: JSON.stringify(body), headers });
 
 describe('HTTP server', () => {
@@ -101,6 +105,45 @@ describe('HTTP server', () => {
     expect((await call('/recipes/read.home', { headers: reader })).status).toBe(404);
     expect((await put({ ...recipe, mode: 'write' }, reader)).status).toBe(400);
     expect((await put({ ...recipe, site: 'elsewhere' })).status).toBe(400);
+  });
+
+  it('stores a picture that a client sends, under its hash', async () => {
+    const png = PHOTOS['1.png']!;
+    // Larger than what the other routes accept.
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(2 * 1024 * 1024)]);
+    const names = [`${hash(png)}.png`, `${hash(jpeg)}.jpg`] as const;
+    for (const [name, bytes] of [[names[0], png], [names[1], jpeg], [names[0], png]] as const) expect((await send(name, bytes)).status).toBe(204);
+    expect(readFileSync(join(dataDir, 'photos', names[1])).equals(jpeg)).toBe(true);
+
+    const text = Buffer.from('text');
+    const tooLarge = Buffer.concat([jpeg, Buffer.alloc(13 * 1024 * 1024)]);
+    const refused = [[names[0], jpeg], [`${hash(png)}.jpg`, png], [`${hash(text)}.png`, text], ['photo.png', png], [`..%2F${names[0]}`, png]] as const;
+    for (const [name, bytes] of refused) expect((await send(name, bytes)).status).toBe(400);
+    expect((await send(`${hash(tooLarge)}.jpg`, tooLarge)).status).toBe(413);
+    expect((await send(names[0], png, { authorization: 'Bearer x' })).status).toBe(401);
+    expect(readdirSync(join(dataDir, 'photos')).toSorted()).toEqual(names.toSorted());
+  });
+
+  it('removes the pictures that were sent and not used for 7 days, and never those of the owner', async () => {
+    await service.stop();
+    const clock = new TestClock(Date.now());
+    const start = () => Service.start({ config: configSchema.parse(config), secrets, clock });
+    service = await start();
+    const names = Object.values(PHOTOS).map((bytes) => `${hash(bytes)}.png`);
+    const [owned, used] = names as [string, string];
+    const photos = join(dataDir, 'photos');
+    mkdirSync(photos, { recursive: true });
+    writeFileSync(join(photos, owned), PHOTOS['1.png']!);
+    for (const [index, bytes] of Object.values(PHOTOS).entries()) expect((await send(names[index]!, bytes)).status).toBe(204);
+    const day = 24 * 60 * 60_000;
+    clock.advance(4 * day);
+    service.uploads.prepare('demo', [owned, used]).cleanup();
+    clock.advance(4 * day);
+    await vi.waitFor(() => expect(readdirSync(photos).toSorted()).toEqual([owned, used].toSorted()));
+    await service.stop();
+    clock.advance(4 * day);
+    service = await start();
+    expect(readdirSync(photos)).toEqual([owned]);
   });
 
   it('only a client that is allowed to can start the manual mode, and only the current epoch ends it', async () => {

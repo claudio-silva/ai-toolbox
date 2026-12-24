@@ -9,6 +9,7 @@ import { RequestError, StopError } from './errors.ts';
 import type { Caller } from './runs.ts';
 import type { Service } from './service.ts';
 import { firstIssue } from './steps.ts';
+import { MAX_SENT_BYTES } from './uploads.ts';
 
 export type Env = { Variables: { client: string; caller: Caller } };
 
@@ -50,6 +51,8 @@ const resumeSchema = z.strictObject({
   accounts: z.array(z.string()).default([]),
 });
 
+const upTo = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: 'request too large' }, 413) });
+
 /** `extend` adds routes, which are behind the same checks as all others and know the client. */
 export type Extend = (app: Hono<Env>) => void;
 
@@ -73,7 +76,12 @@ export function createApp(service: Service, listening: Listening, extend?: Exten
     c.set('caller', { agent, signal: c.req.raw.signal });
     return next();
   });
-  app.use(bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: 'request too large' }, 413) }));
+  // Before the limit of all the others, which is much smaller.
+  app.put('/uploads/:name', upTo(MAX_SENT_BYTES), async (c) => {
+    service.uploads.put(c.get('client'), c.req.param('name'), Buffer.from(await c.req.arrayBuffer()));
+    return c.body(null, 204);
+  });
+  app.use(upTo(1024 * 1024));
   extend?.(app);
 
   app.post('/run', async (c) => c.json(await runs.run(c.get('client'), await c.req.json(), c.get('caller'))));

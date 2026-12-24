@@ -40632,8 +40632,8 @@ function disallow(project) {
 
 // src/local/connect.ts
 var import_node_child_process3 = require("node:child_process");
-var import_node_crypto11 = require("node:crypto");
-var import_node_fs9 = require("node:fs");
+var import_node_crypto12 = require("node:crypto");
+var import_node_fs10 = require("node:fs");
 var import_node_path13 = require("node:path");
 var import_promises3 = require("node:timers/promises");
 
@@ -41779,7 +41779,7 @@ function createMcpHandler(factory, options = {}) {
 }
 
 // src/version.ts
-var VERSION2 = "0.3.1";
+var VERSION2 = "0.3.2";
 
 // src/mcp/adapter.ts
 var NotSent = class extends Error {
@@ -41921,7 +41921,7 @@ function withoutPictures(answer) {
 var isPicture = (value) => typeof value === "object" && value !== null && "jpeg" in value && typeof value.jpeg === "string";
 
 // src/server.ts
-var import_node_crypto2 = require("node:crypto");
+var import_node_crypto4 = require("node:crypto");
 
 // node_modules/.pnpm/@hono+node-server@2.1.13_hono@5.0.5/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
 var X_ALREADY_SENT = "x-hono-already-sent";
@@ -44646,15 +44646,119 @@ var bodyLimit = (options) => {
   };
 };
 
+// src/uploads.ts
+var import_node_crypto3 = require("node:crypto");
+var import_node_fs3 = require("node:fs");
+var import_node_path5 = require("node:path");
+
+// src/files.ts
+var import_node_crypto2 = require("node:crypto");
+var import_node_fs2 = require("node:fs");
+var import_node_path4 = require("node:path");
+function prepareUpload(uploadDir, files, workDir) {
+  if (!uploadDir) throw new StopError("forbidden", "this client has no authorized folder of files");
+  const root = (0, import_node_fs2.realpathSync)(uploadDir);
+  const sources2 = files.map((file2) => {
+    const denied = () => new StopError("forbidden", `${file2} does not exist in the authorized folder`);
+    if ((0, import_node_path4.isAbsolute)(file2)) throw denied();
+    let source;
+    try {
+      source = (0, import_node_fs2.realpathSync)((0, import_node_path4.join)(root, file2));
+    } catch {
+      throw denied();
+    }
+    const inside2 = (0, import_node_path4.relative)(root, source);
+    if (inside2.startsWith("..") || (0, import_node_path4.isAbsolute)(inside2) || !(0, import_node_fs2.statSync)(source).isFile()) throw denied();
+    return source;
+  });
+  (0, import_node_fs2.mkdirSync)(workDir, { recursive: true });
+  const folder = (0, import_node_fs2.mkdtempSync)((0, import_node_path4.join)(workDir, "upload-"));
+  const names = /* @__PURE__ */ new Set();
+  const paths = sources2.map((source, index) => {
+    const name4 = (0, import_node_path4.basename)(source);
+    const isRepeated = names.has(name4.toLowerCase());
+    names.add(name4.toLowerCase());
+    const copy = isRepeated ? (0, import_node_path4.join)(folder, `repeated-${index + 1}`, name4) : (0, import_node_path4.join)(folder, name4);
+    (0, import_node_fs2.mkdirSync)((0, import_node_path4.dirname)(copy), { recursive: true });
+    (0, import_node_fs2.copyFileSync)(source, copy);
+    return copy;
+  });
+  const digests = paths.map((path) => (0, import_node_crypto2.createHash)("sha256").update((0, import_node_fs2.readFileSync)(path)).digest("hex"));
+  return { sources: sources2, paths, digests, cleanup: () => (0, import_node_fs2.rmSync)(folder, { recursive: true, force: true }) };
+}
+
+// src/uploads.ts
+var MAX_SENT_BYTES = 15 * 1024 * 1024;
+var DAY = 24 * 60 * 6e4;
+var KEEP_SENT_MS = 7 * DAY;
+var SIGNATURES = { jpg: Buffer.from([255, 216, 255]), png: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) };
+var partOf = (path) => `${path}.part`;
+var Uploads = class {
+  config;
+  store;
+  clock;
+  constructor(parts) {
+    this.config = parts.config;
+    this.store = parts.store;
+    this.clock = parts.clock;
+  }
+  /** Stores a picture under its own hash. */
+  put(client, name4, bytes) {
+    const [, hash2, type] = /^([0-9a-f]{64})\.(jpg|png)$/.exec(name4) ?? [];
+    if (hash2 === void 0) throw new RequestError(400, "the name must be the SHA-256 of the file, in lowercase hexadecimal, followed by .jpg or .png");
+    const { uploadDir } = this.config.clients[client];
+    if (uploadDir === void 0) throw new RequestError(400, "this client has no folder of files");
+    const isOriginal = (content) => (0, import_node_crypto3.createHash)("sha256").update(content).digest("hex") === hash2;
+    if (!isOriginal(bytes)) throw new RequestError(400, "the content does not have the hash of the name");
+    const signature = SIGNATURES[type];
+    if (!bytes.subarray(0, signature.length).equals(signature)) throw new RequestError(400, `the content is not a ${type === "jpg" ? "JPEG" : "PNG"} picture`);
+    (0, import_node_fs3.mkdirSync)(uploadDir, { recursive: true });
+    const path = (0, import_node_path5.join)((0, import_node_fs3.realpathSync)(uploadDir), name4);
+    if ((0, import_node_fs3.existsSync)(path) && !this.store.isSentFile(path)) {
+      if (isOriginal((0, import_node_fs3.readFileSync)(path))) return;
+      throw new RequestError(400, "the folder already has another file with this name, which was not sent by a client");
+    }
+    this.store.recordSentFile(path, this.clock.now());
+    if ((0, import_node_fs3.existsSync)(path) && isOriginal((0, import_node_fs3.readFileSync)(path))) return;
+    (0, import_node_fs3.writeFileSync)(partOf(path), bytes, { mode: 384 });
+    (0, import_node_fs3.renameSync)(partOf(path), path);
+  }
+  /** Copies the files for one upload, which counts as using them. */
+  prepare(client, files) {
+    const upload = prepareUpload(this.config.clients[client].uploadDir, files, (0, import_node_path5.join)(this.config.dataDir, "uploads"));
+    for (const source of upload.sources) this.store.renewSentFile(source, this.clock.now());
+    return upload;
+  }
+  /** Removes the sent files that are no longer in use. One that cannot be removed now is left for the next time. */
+  prune() {
+    for (const path of this.store.sentFilesBefore(this.clock.now() - KEEP_SENT_MS)) {
+      try {
+        for (const file2 of [partOf(path), path]) (0, import_node_fs3.rmSync)(file2, { force: true });
+        this.store.forgetSentFile(path);
+      } catch (error62) {
+        console.error(`could not remove a file sent by a client: ${error62 instanceof Error ? error62.message : String(error62)}`);
+      }
+    }
+  }
+  /** Prunes now and once a day, until it is aborted. */
+  async keepPruned(signal) {
+    while (!signal.aborted) {
+      this.prune();
+      await this.clock.sleep(DAY, { signal }).catch(() => {
+      });
+    }
+  }
+};
+
 // src/server.ts
 var AGENT_HEADER = "x-virtual-web-user-agent";
-var digest = (text) => (0, import_node_crypto2.createHash)("sha256").update(text).digest();
+var digest = (text) => (0, import_node_crypto4.createHash)("sha256").update(text).digest();
 function clientOf(service) {
   const known = Object.keys(service.config.clients).map((client) => ({ client, hash: digest(service.secrets[client].key) }));
   return (key2) => {
     const received = digest(key2);
     let found = null;
-    for (const { client, hash: hash2 } of known) if ((0, import_node_crypto2.timingSafeEqual)(received, hash2)) found = client;
+    for (const { client, hash: hash2 } of known) if ((0, import_node_crypto4.timingSafeEqual)(received, hash2)) found = client;
     return found;
   };
 }
@@ -44670,6 +44774,7 @@ var resumeSchema = external_exports.strictObject({
   /** Accounts whose challenge or login the user has solved. */
   accounts: external_exports.array(external_exports.string()).default([])
 });
+var upTo = (maxSize) => bodyLimit({ maxSize, onError: (c) => c.json({ error: "request too large" }, 413) });
 function createApp(service, listening, extend2, prove) {
   const { config: config2, runs, sessions } = service;
   const identify = clientOf(service);
@@ -44686,7 +44791,11 @@ function createApp(service, listening, extend2, prove) {
     c.set("caller", { agent, signal: c.req.raw.signal });
     return next();
   });
-  app.use(bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: "request too large" }, 413) }));
+  app.put("/uploads/:name", upTo(MAX_SENT_BYTES), async (c) => {
+    service.uploads.put(c.get("client"), c.req.param("name"), Buffer.from(await c.req.arrayBuffer()));
+    return c.body(null, 204);
+  });
+  app.use(upTo(1024 * 1024));
   extend2?.(app);
   app.post("/run", async (c) => c.json(await runs.run(c.get("client"), await c.req.json(), c.get("caller"))));
   app.get("/runs/:id", async (c) => c.json(await runs.result(c.get("client"), c.req.param("id"), c.get("caller"))));
@@ -44754,26 +44863,26 @@ async function optionalJson(request2) {
 }
 
 // src/local/find-chrome.ts
-var import_node_fs2 = require("node:fs");
+var import_node_fs4 = require("node:fs");
 var import_node_os2 = require("node:os");
-var import_node_path4 = require("node:path");
+var import_node_path6 = require("node:path");
 var NO_CHROME = "Google Chrome was not found. Install it, or put the path of its executable in VIRTUAL_WEB_USER_CHROME.";
 function candidates2(env, platform) {
   if (platform === "win32") {
     const roots = [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter((root) => root !== void 0);
-    return roots.map((root) => (0, import_node_path4.join)(root, "Google", "Chrome", "Application", "chrome.exe"));
+    return roots.map((root) => (0, import_node_path6.join)(root, "Google", "Chrome", "Application", "chrome.exe"));
   }
   if (platform === "darwin") {
-    const inside2 = ["Google Chrome", "Chromium"].map((name4) => (0, import_node_path4.join)("Applications", `${name4}.app`, "Contents", "MacOS", name4));
-    return inside2.flatMap((path) => [(0, import_node_path4.join)("/", path), (0, import_node_path4.join)((0, import_node_os2.homedir)(), path)]);
+    const inside2 = ["Google Chrome", "Chromium"].map((name4) => (0, import_node_path6.join)("Applications", `${name4}.app`, "Contents", "MacOS", name4));
+    return inside2.flatMap((path) => [(0, import_node_path6.join)("/", path), (0, import_node_path6.join)((0, import_node_os2.homedir)(), path)]);
   }
-  const folders = (env.PATH ?? "").split(import_node_path4.delimiter).filter(Boolean);
-  return ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser"].flatMap((name4) => folders.map((folder) => (0, import_node_path4.join)(folder, name4)));
+  const folders = (env.PATH ?? "").split(import_node_path6.delimiter).filter(Boolean);
+  return ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser"].flatMap((name4) => folders.map((folder) => (0, import_node_path6.join)(folder, name4)));
 }
 function isProgram(path) {
   try {
-    (0, import_node_fs2.accessSync)(path, import_node_fs2.constants.X_OK);
-    return (0, import_node_fs2.statSync)(path).isFile();
+    (0, import_node_fs4.accessSync)(path, import_node_fs4.constants.X_OK);
+    return (0, import_node_fs4.statSync)(path).isFile();
   } catch {
     return false;
   }
@@ -44793,9 +44902,9 @@ function hasDisplay(env = process.env, platform = process.platform) {
 }
 
 // src/local/installation.ts
-var import_node_crypto3 = require("node:crypto");
-var import_node_fs3 = require("node:fs");
-var import_node_path5 = require("node:path");
+var import_node_crypto5 = require("node:crypto");
+var import_node_fs5 = require("node:fs");
+var import_node_path7 = require("node:path");
 var LOCAL = "local";
 var name2 = external_exports.string().regex(/^[a-z0-9][a-z0-9_.-]*$/i, "must have only letters, digits, and . _ -");
 var generalSite = external_exports.strictObject({ policy: external_exports.literal("general").default("general"), origins: external_exports.union([external_exports.literal("*"), external_exports.array(originPattern).min(1)]), except: external_exports.array(originPattern).default([]), maxMinutes: external_exports.number().positive().max(600).optional() });
@@ -44828,8 +44937,8 @@ function installationFrom(path, port) {
   if (!parsed.success) throw new Error(`${path} is not valid: ${firstIssue(parsed.error)}`);
   const file2 = port === void 0 ? parsed.data : { ...parsed.data, listen: { ...parsed.data.listen, port } };
   assertListenHost(file2.listen.host);
-  const base = (0, import_node_path5.dirname)((0, import_node_path5.resolve)(path));
-  return install(file2, file2.dataDir === void 0 ? makePrivate((0, import_node_path5.join)(stateDir(), "serve")) : (0, import_node_path5.resolve)(base, file2.dataDir), base);
+  const base = (0, import_node_path7.dirname)((0, import_node_path7.resolve)(path));
+  return install(file2, file2.dataDir === void 0 ? makePrivate((0, import_node_path7.join)(stateDir(), "serve")) : (0, import_node_path7.resolve)(base, file2.dataDir), base);
 }
 function checkStrict(sites, { enabled, homeRouter, limits }, input2, clients) {
   const [first] = sites;
@@ -44854,12 +44963,12 @@ function siteOf(value) {
   return declarations;
 }
 var contains = (outer, inner) => {
-  const path = (0, import_node_path5.relative)(outer, inner);
-  return path !== ".." && !path.startsWith(`..${import_node_path5.sep}`) && !(0, import_node_path5.isAbsolute)(path);
+  const path = (0, import_node_path7.relative)(outer, inner);
+  return path !== ".." && !path.startsWith(`..${import_node_path7.sep}`) && !(0, import_node_path7.isAbsolute)(path);
 };
 function checkUploads(client, uploadDir, folder) {
-  const [uploads, data] = [import_node_fs3.realpathSync.native(uploadDir), import_node_fs3.realpathSync.native(folder)];
-  if (contains(uploads, data) || contains(data, uploads) && !contains((0, import_node_path5.join)(data, "uploads"), uploads)) throw new Error(`clients.${client}.uploadDir (${uploadDir}) cannot contain the data folder of the service (${folder}) or be inside it, because the client could upload the keys and the secrets`);
+  const [uploads, data] = [import_node_fs5.realpathSync.native(uploadDir), import_node_fs5.realpathSync.native(folder)];
+  if (contains(uploads, data) || contains(data, uploads) && !contains((0, import_node_path7.join)(data, "uploads"), uploads)) throw new Error(`clients.${client}.uploadDir (${uploadDir}) cannot contain the data folder of the service (${folder}) or be inside it, because the client could upload the keys and the secrets`);
 }
 function chosenConnection() {
   const { VIRTUAL_WEB_USER_CONNECTION: chosen } = process.env;
@@ -44872,12 +44981,12 @@ function install({ listen: listen2, input: inputKind, chrome, strict, sites, cli
   const strictSites = Object.entries(sites).flatMap(([site3, value]) => value.policy === "strict" ? [{ site: site3, isReal: value.simulated !== true }] : []);
   checkStrict(strictSites, strict, inputKind, clients);
   const isStrictClient = (client) => strictSites.some(({ site: site3 }) => clients[client].sites?.includes(site3));
-  for (const own2 of ["data", "chrome-profile", "uploads"]) makePrivate((0, import_node_path5.join)(folder, own2));
+  for (const own2 of ["data", "chrome-profile", "uploads"]) makePrivate((0, import_node_path7.join)(folder, own2));
   const headless = chrome.headless ?? !hasDisplay();
   if (inputKind === "windows" && headless) throw new Error('the input of Windows needs a Chrome with a window, and "headless" is true');
   const uploads = (client, chosen) => {
-    const path = chosen === void 0 ? (0, import_node_path5.join)(folder, "uploads", client) : (0, import_node_path5.resolve)(base, chosen);
-    (0, import_node_fs3.mkdirSync)(path, { recursive: true });
+    const path = chosen === void 0 ? (0, import_node_path7.join)(folder, "uploads", client) : (0, import_node_path7.resolve)(base, chosen);
+    (0, import_node_fs5.mkdirSync)(path, { recursive: true });
     checkUploads(client, path, folder);
     return path;
   };
@@ -44889,11 +44998,11 @@ function install({ listen: listen2, input: inputKind, chrome, strict, sites, cli
     version: VERSION2,
     node: "local",
     listen: listen2,
-    dataDir: (0, import_node_path5.join)(folder, "data"),
+    dataDir: (0, import_node_path7.join)(folder, "data"),
     input: inputKind,
     chrome: {
       executable: chrome.executable ?? findChrome(),
-      profileDir: (0, import_node_path5.join)(folder, "chrome-profile"),
+      profileDir: (0, import_node_path7.join)(folder, "chrome-profile"),
       connection: chrome.connection ?? chosenConnection(),
       // With a real strict site, Chrome starts without any option that is not needed, and the configuration refuses those of the owner.
       flags: [...strictSites.some(({ isReal }) => isReal) ? [] : ["--no-first-run", "--no-default-browser-check", ...headless ? ["--headless=new", "--window-size=1280,900"] : []], ...chrome.flags]
@@ -44907,23 +45016,23 @@ function install({ listen: listen2, input: inputKind, chrome, strict, sites, cli
   };
   const parsed = configSchema.safeParse(input2);
   if (!parsed.success) throw new Error(`the configuration is not valid: ${firstIssue(parsed.error)}`);
-  const keysPath = (0, import_node_path5.join)(folder, "keys.json");
+  const keysPath = (0, import_node_path7.join)(folder, "keys.json");
   const signing = Object.keys(clients).filter(isStrictClient);
-  const signingPath = (0, import_node_path5.join)(folder, "authorization-secrets.json");
+  const signingPath = (0, import_node_path7.join)(folder, "authorization-secrets.json");
   const secrets = () => {
     const keys = keysFor(keysPath, Object.keys(clients));
     const signed = signing.length > 0 ? keysFor(signingPath, signing) : {};
-    return Object.fromEntries(Object.keys(clients).map((client) => [client, { key: keys[client], authorizationSecret: isStrictClient(client) ? signed[client] : (0, import_node_crypto3.randomBytes)(32).toString("hex") }]));
+    return Object.fromEntries(Object.keys(clients).map((client) => [client, { key: keys[client], authorizationSecret: isStrictClient(client) ? signed[client] : (0, import_node_crypto5.randomBytes)(32).toString("hex") }]));
   };
   return { config: parsed.data, secrets, keysPath, authorizationSecretsPath: signing.length > 0 ? signingPath : null };
 }
 
 // src/local/proof.ts
-var import_node_crypto4 = require("node:crypto");
-var proofOf = (key2, port, nonce) => (0, import_node_crypto4.createHmac)("sha256", key2).update(`virtual-web-user at ${port}: ${nonce}`).digest("hex");
+var import_node_crypto6 = require("node:crypto");
+var proofOf = (key2, port, nonce) => (0, import_node_crypto6.createHmac)("sha256", key2).update(`virtual-web-user at ${port}: ${nonce}`).digest("hex");
 
 // src/local/run-service.ts
-var import_node_fs8 = require("node:fs");
+var import_node_fs9 = require("node:fs");
 var import_node_path12 = require("node:path");
 var import_promises2 = require("node:timers/promises");
 
@@ -44937,8 +45046,8 @@ var mountMcp = (app) => {
 };
 
 // src/service.ts
-var import_node_crypto10 = require("node:crypto");
-var import_node_fs7 = require("node:fs");
+var import_node_crypto11 = require("node:crypto");
+var import_node_fs8 = require("node:fs");
 var import_node_path11 = require("node:path");
 
 // src/clock.ts
@@ -45342,9 +45451,9 @@ var Fence = class {
 
 // src/chrome/launch.ts
 var import_node_child_process2 = require("node:child_process");
-var import_node_fs4 = require("node:fs");
+var import_node_fs6 = require("node:fs");
 var import_node_net3 = require("node:net");
-var import_node_path6 = require("node:path");
+var import_node_path8 = require("node:path");
 var import_promises = require("node:timers/promises");
 var START_MS = 3e4;
 var END_MS = 1e4;
@@ -45458,14 +45567,14 @@ function endOf2(child, profileDir) {
   return { ended, failure: () => failure2 };
 }
 function turnOffPreloading(profileDir) {
-  const path = (0, import_node_path6.join)(profileDir, "Default", "Preferences");
-  const known = (0, import_node_fs4.existsSync)(path) ? JSON.parse((0, import_node_fs4.readFileSync)(path, "utf8")) : {};
-  (0, import_node_fs4.mkdirSync)((0, import_node_path6.dirname)(path), { recursive: true });
-  (0, import_node_fs4.writeFileSync)(path, JSON.stringify({ ...known, net: { ...known.net, network_prediction_options: 2 } }));
+  const path = (0, import_node_path8.join)(profileDir, "Default", "Preferences");
+  const known = (0, import_node_fs6.existsSync)(path) ? JSON.parse((0, import_node_fs6.readFileSync)(path, "utf8")) : {};
+  (0, import_node_fs6.mkdirSync)((0, import_node_path8.dirname)(path), { recursive: true });
+  (0, import_node_fs6.writeFileSync)(path, JSON.stringify({ ...known, net: { ...known.net, network_prediction_options: 2 } }));
 }
 function extensionsIn(profileDir) {
-  const folder = (0, import_node_path6.join)(profileDir, "Default", "Extensions");
-  return (0, import_node_fs4.existsSync)(folder) ? (0, import_node_fs4.readdirSync)(folder).filter((name4) => /^[a-p]{32}$/.test(name4)) : [];
+  const folder = (0, import_node_path8.join)(profileDir, "Default", "Extensions");
+  return (0, import_node_fs6.existsSync)(folder) ? (0, import_node_fs6.readdirSync)(folder).filter((name4) => /^[a-p]{32}$/.test(name4)) : [];
 }
 
 // src/protocol.ts
@@ -45769,7 +45878,7 @@ function withoutHash(url2) {
 }
 
 // src/input/path.ts
-var import_node_crypto5 = require("node:crypto");
+var import_node_crypto7 = require("node:crypto");
 var round = (value) => Math.round(value * 100) / 100;
 function planPath(from, to, random) {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
@@ -45809,7 +45918,7 @@ function segment(from, to, random) {
 }
 var durationOf = (path) => Math.round(path.reduce((sum, { wait }) => sum + wait, 0));
 function digestOf(path) {
-  return (0, import_node_crypto5.createHash)("sha256").update(path.map(({ x, y }) => `${x},${y}`).join(";")).digest("hex").slice(0, 32);
+  return (0, import_node_crypto7.createHash)("sha256").update(path.map(({ x, y }) => `${x},${y}`).join(";")).digest("hex").slice(0, 32);
 }
 function pointIn({ x, y, width, height }, random) {
   const spread = () => 0.5 + (random() + random() + random() - 1.5) * 0.2;
@@ -46910,7 +47019,7 @@ function asTooLarge(error62) {
 
 // src/civil-time.ts
 var MINUTE = 6e4;
-var DAY = 24 * 60 * MINUTE;
+var DAY2 = 24 * 60 * MINUTE;
 var formats = /* @__PURE__ */ new Map();
 function localAsUtc(instant, timeZone) {
   let format = formats.get(timeZone);
@@ -46939,7 +47048,7 @@ function instantOf(day, minutes, timeZone) {
   return local - (localAsUtc(guess, timeZone) - guess);
 }
 function addDays(day, days) {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY2).toISOString().slice(0, 10);
 }
 function windowOn(now, window2, timeZone) {
   const day = civilDay(now, timeZone);
@@ -46954,8 +47063,8 @@ function nextWindowStart(now, window2, timeZone) {
 // src/governor.ts
 var MINUTE2 = 6e4;
 var HOUR = 60 * MINUTE2;
-var DAY2 = 24 * HOUR;
-var MEMORY = 10 * DAY2;
+var DAY3 = 24 * HOUR;
+var MEMORY = 10 * DAY3;
 var Governor = class {
   policy;
   accounts;
@@ -47147,7 +47256,7 @@ var Governor = class {
     if (waiting) return { criterion: "challenge", detail: `the account is waiting for the user (${waiting.type})` };
     const serious = own2.filter((c) => c.type !== "login" && c.type !== "unexpected");
     const suspended = pending.some(
-      (c) => serious.includes(c) && serious.filter((other) => other.at <= c.at && other.at > c.at - withinDays * DAY2).length >= suspendAfter
+      (c) => serious.includes(c) && serious.filter((other) => other.at <= c.at && other.at > c.at - withinDays * DAY3).length >= suspendAfter
     );
     if (suspended) return { criterion: "challenge", detail: "the account is suspended until the user decides, because of repeated challenges" };
     const last = serious.at(-1);
@@ -47201,7 +47310,7 @@ var Governor = class {
     return this.sessions.findLast((s) => s.id === session);
   }
   prune(now) {
-    const keep = Math.max(MEMORY, ...Object.values(this.policy.writes).map((w) => (w.objectIntervalHours ?? 0) * HOUR + DAY2));
+    const keep = Math.max(MEMORY, ...Object.values(this.policy.writes).map((w) => (w.objectIntervalHours ?? 0) * HOUR + DAY3));
     this.sessions = this.sessions.filter((s) => s.end === null || s.end > now - keep);
     this.writes = this.writes.filter((w) => w.at > now - keep);
   }
@@ -47265,7 +47374,7 @@ var InstallationGovernor = class extends Governor {
 };
 
 // src/journal.ts
-var import_node_fs5 = require("node:fs");
+var import_node_fs7 = require("node:fs");
 var HAPPENED = /* @__PURE__ */ new Set(["action_result", "presumed_write", "session_end", "manual_start", "challenge"]);
 var Journal = class {
   /** The control epoch written on every line. */
@@ -47283,14 +47392,14 @@ var Journal = class {
   constructor(path, node2, clock) {
     this.node = node2;
     this.clock = clock;
-    const content = (0, import_node_fs5.existsSync)(path) ? (0, import_node_fs5.readFileSync)(path) : Buffer.alloc(0);
+    const content = (0, import_node_fs7.existsSync)(path) ? (0, import_node_fs7.readFileSync)(path) : Buffer.alloc(0);
     const complete = content.lastIndexOf(10) + 1;
     this.history = parse4(content.subarray(0, complete).toString("utf8"), path);
-    this.fd = (0, import_node_fs5.openSync)(path, content.length > 0 ? "r+" : "w+");
+    this.fd = (0, import_node_fs7.openSync)(path, content.length > 0 ? "r+" : "w+");
     if (complete < content.length) {
-      (0, import_node_fs5.writeFileSync)(`${path}.torn-${this.history.length + 1}`, content.subarray(complete));
-      (0, import_node_fs5.ftruncateSync)(this.fd, complete);
-      (0, import_node_fs5.fsyncSync)(this.fd);
+      (0, import_node_fs7.writeFileSync)(`${path}.torn-${this.history.length + 1}`, content.subarray(complete));
+      (0, import_node_fs7.ftruncateSync)(this.fd, complete);
+      (0, import_node_fs7.fsyncSync)(this.fd);
     }
     this.position = complete;
     this.seq = this.history.length;
@@ -47333,8 +47442,8 @@ var Journal = class {
     this.broken = true;
     try {
       let written = 0;
-      while (written < bytes.length) written += (0, import_node_fs5.writeSync)(this.fd, bytes, written, bytes.length - written, this.position + written);
-      (0, import_node_fs5.fsyncSync)(this.fd);
+      while (written < bytes.length) written += (0, import_node_fs7.writeSync)(this.fd, bytes, written, bytes.length - written, this.position + written);
+      (0, import_node_fs7.fsyncSync)(this.fd);
     } catch (error62) {
       this.removePartialLine();
       throw error62;
@@ -47349,8 +47458,8 @@ var Journal = class {
   /** While part of a line may be in the file, nothing else can be written after it. */
   removePartialLine() {
     try {
-      (0, import_node_fs5.ftruncateSync)(this.fd, this.position);
-      (0, import_node_fs5.fsyncSync)(this.fd);
+      (0, import_node_fs7.ftruncateSync)(this.fd, this.position);
+      (0, import_node_fs7.fsyncSync)(this.fd);
       this.broken = false;
     } catch (error62) {
       console.error(error62);
@@ -47358,7 +47467,7 @@ var Journal = class {
   }
   close() {
     this.broken = true;
-    (0, import_node_fs5.closeSync)(this.fd);
+    (0, import_node_fs7.closeSync)(this.fd);
   }
 };
 function parse4(text, path) {
@@ -47537,11 +47646,10 @@ var Recipes = class {
 };
 
 // src/runs.ts
-var import_node_crypto9 = require("node:crypto");
-var import_node_path8 = require("node:path");
+var import_node_crypto10 = require("node:crypto");
 
 // src/authorization.ts
-var import_node_crypto6 = require("node:crypto");
+var import_node_crypto8 = require("node:crypto");
 var authorizationSchema = external_exports.strictObject({
   /** Unique within the client; written to the action log. */
   id: external_exports.string().regex(/^[\w.-]{1,80}$/),
@@ -47569,12 +47677,12 @@ var authorizationSchema = external_exports.strictObject({
   /** A message that answers nothing. */
   initiated: external_exports.literal(true).optional()
 });
-var mac3 = (payload, secret2) => (0, import_node_crypto6.createHmac)("sha256", secret2).update(payload).digest();
+var mac3 = (payload, secret2) => (0, import_node_crypto8.createHmac)("sha256", secret2).update(payload).digest();
 function verifyAuthorization(token, secret2) {
   const [payload = "", signature = "", ...rest] = token.split(".");
   const expected = mac3(payload, secret2);
   const received = Buffer.from(signature, "base64url");
-  if (rest.length > 0 || received.length !== expected.length || !(0, import_node_crypto6.timingSafeEqual)(received, expected)) return null;
+  if (rest.length > 0 || received.length !== expected.length || !(0, import_node_crypto8.timingSafeEqual)(received, expected)) return null;
   try {
     return authorizationSchema.parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
   } catch {
@@ -48175,42 +48283,6 @@ function isChooser(node2) {
   return node2.role === "combobox" || node2.role === "button" && node2.states.hasPopup === "listbox";
 }
 
-// src/files.ts
-var import_node_crypto7 = require("node:crypto");
-var import_node_fs6 = require("node:fs");
-var import_node_path7 = require("node:path");
-function prepareUpload(uploadDir, files, workDir) {
-  if (!uploadDir) throw new StopError("forbidden", "this client has no authorized folder of files");
-  const root = (0, import_node_fs6.realpathSync)(uploadDir);
-  const sources2 = files.map((file2) => {
-    const denied = () => new StopError("forbidden", `${file2} does not exist in the authorized folder`);
-    if ((0, import_node_path7.isAbsolute)(file2)) throw denied();
-    let source;
-    try {
-      source = (0, import_node_fs6.realpathSync)((0, import_node_path7.join)(root, file2));
-    } catch {
-      throw denied();
-    }
-    const inside2 = (0, import_node_path7.relative)(root, source);
-    if (inside2.startsWith("..") || (0, import_node_path7.isAbsolute)(inside2) || !(0, import_node_fs6.statSync)(source).isFile()) throw denied();
-    return source;
-  });
-  (0, import_node_fs6.mkdirSync)(workDir, { recursive: true });
-  const folder = (0, import_node_fs6.mkdtempSync)((0, import_node_path7.join)(workDir, "upload-"));
-  const names = /* @__PURE__ */ new Set();
-  const paths = sources2.map((source, index) => {
-    const name4 = (0, import_node_path7.basename)(source);
-    const isRepeated = names.has(name4.toLowerCase());
-    names.add(name4.toLowerCase());
-    const copy = isRepeated ? (0, import_node_path7.join)(folder, `repeated-${index + 1}`, name4) : (0, import_node_path7.join)(folder, name4);
-    (0, import_node_fs6.mkdirSync)((0, import_node_path7.dirname)(copy), { recursive: true });
-    (0, import_node_fs6.copyFileSync)(source, copy);
-    return copy;
-  });
-  const digests = paths.map((path) => (0, import_node_crypto7.createHash)("sha256").update((0, import_node_fs6.readFileSync)(path)).digest("hex"));
-  return { paths, digests, cleanup: () => (0, import_node_fs6.rmSync)(folder, { recursive: true, force: true }) };
-}
-
 // src/page/condition.ts
 function cssInCondition(condition2) {
   if ("visible" in condition2) return cssOf(condition2.visible);
@@ -48280,7 +48352,7 @@ var Executor = class {
   plan;
   clock;
   random;
-  folders;
+  prepare;
   controls;
   data = {};
   constructor(parts) {
@@ -48290,7 +48362,7 @@ var Executor = class {
     this.plan = plan;
     this.clock = clock;
     this.random = random;
-    this.folders = parts.folders;
+    this.prepare = parts.prepare;
     this.controls = new Controls({
       gate,
       session,
@@ -48505,7 +48577,7 @@ var Executor = class {
     });
   }
   async upload(step) {
-    const { paths, cleanup } = prepareUpload(this.folders.upload, step.files, this.folders.work);
+    const { paths, cleanup } = this.prepare(step.files);
     const images = [{ role: "img" }];
     this.session.cleanups.push(cleanup);
     await this.controls.upload(this.place(step.to), paths, [], async (before) => {
@@ -48552,7 +48624,7 @@ function stoppedAt(step, { reason, info }, acted) {
 }
 
 // src/operation.ts
-var import_node_crypto8 = require("node:crypto");
+var import_node_crypto9 = require("node:crypto");
 
 // src/page/form.ts
 var NOT_FIELDS = /* @__PURE__ */ new Set(["submit", "image", "reset", "button"]);
@@ -48617,7 +48689,7 @@ var PAGE_MS = 15e3;
 var PROOF_PAGES = { publish: 3, edit: 3, withdraw: 1, message: 2 };
 var MAX_CANDIDATES = 3;
 var UNREADY = /* @__PURE__ */ new Set(["not_found", "ambiguous", "unsupported", "expect_failed"]);
-var digest2 = (text) => (0, import_node_crypto8.createHash)("sha256").update(text).digest("hex");
+var digest2 = (text) => (0, import_node_crypto9.createHash)("sha256").update(text).digest("hex");
 var collapse = (text) => text.normalize("NFC").replace(/\s+/gu, " ").trim();
 function canonical(as2, value) {
   if (as2 === "decimal") return centsOf(value)?.toString() ?? null;
@@ -49382,6 +49454,7 @@ var Runs = class {
   gate;
   sessions;
   recipes;
+  uploads;
   runs = /* @__PURE__ */ new Map();
   byKey = /* @__PURE__ */ new Map();
   handles = /* @__PURE__ */ new Map();
@@ -49396,6 +49469,7 @@ var Runs = class {
     this.gate = parts.gate;
     this.sessions = parts.sessions;
     this.recipes = parts.recipes;
+    this.uploads = parts.uploads;
   }
   // Executions
   /** Accepts a batch, a recipe or an operation, and answers with its result, or with `running` if it takes long. */
@@ -49428,9 +49502,9 @@ var Runs = class {
   }
   batch(client, run2, steps, onStop2) {
     const { clock, random, gate } = this;
-    const folders = { upload: this.config.clients[client].uploadDir, work: this.workDir };
+    const prepare = (files) => this.uploads.prepare(client, files);
     const plan = { run: run2, steps, onStop: onStop2 ?? null };
-    return { operation: null, perform: (session) => new Executor({ gate, session, plan, clock, random, folders }).run(this.sessions.epoch) };
+    return { operation: null, perform: (session) => new Executor({ gate, session, plan, clock, random, prepare }).run(this.sessions.epoch) };
   }
   prepareOperation(client, run2, request2, caller2) {
     const { operation, object: object2, onStop: onStop2, key: id3 } = request2;
@@ -49476,7 +49550,7 @@ var Runs = class {
     if (run2) run2.result = result;
   }
   begin(client, caller2, key2, hash2, hasEffect, prepare) {
-    const id3 = (0, import_node_crypto9.randomUUID)();
+    const id3 = (0, import_node_crypto10.randomUUID)();
     let prepared;
     try {
       prepared = prepare(id3);
@@ -49589,7 +49663,7 @@ var Runs = class {
       if (sale === void 0 || object2 === void 0) throw new RequestError(400, "a withdrawal needs sale and object");
       if (!this.config.sites[site3].operations?.withdraw) throw this.refuse("unclassified", "mode", "this site does not declare the operation withdraw");
     } else if (sale !== void 0 || object2 !== void 0) throw new RequestError(400, "sale and object only apply to withdrawals");
-    return { id: (0, import_node_crypto9.randomUUID)(), client: clientName, agent, site: site3, account: account2, mode: mode3, epoch: request2.epoch, priority: priority2, sale, object: object2 };
+    return { id: (0, import_node_crypto10.randomUUID)(), client: clientName, agent, site: site3, account: account2, mode: mode3, epoch: request2.epoch, priority: priority2, sale, object: object2 };
   }
   /** Everything about an operation and its authorization that does not depend on the page. */
   approve(client, request2, target4) {
@@ -49621,7 +49695,7 @@ var Runs = class {
       if (refusal) throw this.refuse("limit_reached", refusal.criterion, refusal.detail, refusal.retryAt);
     }
     if (!photos) return { authorization, photos: null };
-    const upload = prepareUpload(this.config.clients[client].uploadDir, photos, this.workDir);
+    const upload = this.uploads.prepare(client, photos);
     if (upload.digests.join() === authorization.photos.join()) return { authorization, photos: upload };
     upload.cleanup();
     throw denied("the photos, or their order, are not the authorized ones");
@@ -49633,9 +49707,6 @@ var Runs = class {
     if (Object.keys(approved).toSorted().join() !== names.join()) throw denied(`the authorization must include exactly these values: ${names.join(", ") || "none"}`);
     if (Object.keys(values).toSorted().join() !== names.join() || names.some((name4) => values[name4] !== approved[name4])) throw denied("the values of the request are not the authorized ones");
     for (const name4 of names) if (canonical(fields[name4].as, approved[name4]) === null) throw denied(`${name4} does not have a value of the declared type`);
-  }
-  get workDir() {
-    return (0, import_node_path8.join)(this.config.dataDir, "uploads");
   }
   refuse(reason, criterion, detail, retryAt) {
     return this.sessions.refuse(reason, criterion, detail, retryAt);
@@ -49721,7 +49792,7 @@ var Runs = class {
 function hashOf(body) {
   const { epoch: _, ...content } = body;
   const ordered = Object.entries(content).toSorted(([a], [b]) => a < b ? -1 : 1);
-  return (0, import_node_crypto9.createHash)("sha256").update(JSON.stringify(ordered)).digest("hex");
+  return (0, import_node_crypto10.createHash)("sha256").update(JSON.stringify(ordered)).digest("hex");
 }
 function read(schema, body) {
   const parsed = schema.safeParse(body);
@@ -50375,6 +50446,7 @@ CREATE TABLE IF NOT EXISTS confirmed (
 CREATE TABLE IF NOT EXISTS held_tabs (target TEXT PRIMARY KEY, account TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS free_tabs (target TEXT PRIMARY KEY) STRICT;
 CREATE TABLE IF NOT EXISTS recipes (client TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL, PRIMARY KEY (client, name)) STRICT;
+CREATE TABLE IF NOT EXISTS sent_files (path TEXT PRIMARY KEY, used_at INTEGER NOT NULL) STRICT;
 `;
 var Store = class {
   db;
@@ -50490,6 +50562,23 @@ var Store = class {
   }
   putRecipe(client, name4, definition) {
     this.db.prepare("INSERT INTO recipes VALUES (?, ?, ?) ON CONFLICT (client, name) DO UPDATE SET definition = excluded.definition").run(client, name4, definition);
+  }
+  /** Remembers a file that a client sent, as opposed to those that the owner put in the folder. */
+  recordSentFile(path, now) {
+    this.db.prepare("INSERT INTO sent_files VALUES (?, ?) ON CONFLICT (path) DO UPDATE SET used_at = excluded.used_at").run(path, now);
+  }
+  isSentFile(path) {
+    return this.db.prepare("SELECT 1 FROM sent_files WHERE path = ?").get(path) !== void 0;
+  }
+  /** Does nothing for a file that no client sent. */
+  renewSentFile(path, now) {
+    this.db.prepare("UPDATE sent_files SET used_at = ? WHERE path = ?").run(now, path);
+  }
+  sentFilesBefore(before) {
+    return this.db.prepare("SELECT path FROM sent_files WHERE used_at < ?").all(before).map(({ path }) => path);
+  }
+  forgetSentFile(path) {
+    this.db.prepare("DELETE FROM sent_files WHERE path = ?").run(path);
   }
   close() {
     this.db.close();
@@ -51672,8 +51761,8 @@ var WindowsMachine = class {
 };
 
 // src/service.ts
-var DAY3 = 24 * 60 * 6e4;
-var KEEP_RUNS_MS = 90 * DAY3;
+var DAY4 = 24 * 60 * 6e4;
+var KEEP_RUNS_MS = 90 * DAY4;
 var Service = class _Service {
   config;
   secrets;
@@ -51683,6 +51772,8 @@ var Service = class _Service {
   sessions;
   recipes;
   runs;
+  uploads;
+  stopping = new AbortController();
   store;
   clock;
   constructor(options, store, journal, governor) {
@@ -51690,7 +51781,7 @@ var Service = class _Service {
     const windows = config2.input === "windows" && !options.machine ? new WindowsMachine() : null;
     const input2 = options.input ?? windows?.input;
     const machine = options.machine ?? (windows ? { source: windows, notice: windows } : simulatedMachine(config2));
-    const mark = (0, import_node_crypto10.randomInt)(1, 2 ** 31);
+    const mark = (0, import_node_crypto11.randomInt)(1, 2 ** 31);
     this.config = config2;
     this.secrets = secrets;
     this.clock = clock;
@@ -51702,12 +51793,13 @@ var Service = class _Service {
     const presence = new UserPresence({ source: machine.source, mark, clock, saved });
     this.sessions = new Sessions({ config: config2, clock, random, journal, governor, store, gate: this.gate, probe, presence, notice: machine.notice });
     this.recipes = new Recipes(config2, store);
-    this.runs = new Runs({ config: config2, secrets, clock, random, journal, governor, store, gate: this.gate, sessions: this.sessions, recipes: this.recipes });
+    this.uploads = new Uploads({ config: config2, store, clock });
+    this.runs = new Runs({ config: config2, secrets, clock, random, journal, governor, store, gate: this.gate, sessions: this.sessions, recipes: this.recipes, uploads: this.uploads });
   }
   static async start(options) {
     const { config: config2, clock = systemClock, random = Math.random } = options;
     if (typeof options.secrets === "object") assertSecrets(config2, options.secrets);
-    (0, import_node_fs7.mkdirSync)(config2.dataDir, { recursive: true });
+    (0, import_node_fs8.mkdirSync)(config2.dataDir, { recursive: true });
     const store = new Store((0, import_node_path11.join)(config2.dataDir, "state.sqlite"));
     try {
       const secrets = typeof options.secrets === "function" ? options.secrets() : options.secrets;
@@ -51728,6 +51820,7 @@ var Service = class _Service {
       journal.epoch = store.increment("epoch");
       const service = new _Service({ ...options, secrets }, store, journal, governor);
       journal.append("service_start", { ...await service.connect(), policy: policyFacts(config2) });
+      void service.uploads.keepPruned(service.stopping.signal);
       return service;
     } catch (error62) {
       store.close();
@@ -51766,6 +51859,7 @@ var Service = class _Service {
     };
   }
   async stop() {
+    this.stopping.abort();
     await this.sessions.stop();
     await this.gate.close();
     this.store.set("journal", this.journal.length);
@@ -51903,7 +51997,7 @@ async function runService({ configPath, port, idleMinutes }) {
   if (idleMinutes !== void 0) void untilUnused(() => isIdle() && Date.now() - usedAt > idleMinutes * 6e4).then(over.resolve);
   await over.promise;
   clearInterval(watch2);
-  if (configPath === void 0) (0, import_node_fs8.rmSync)(announcementPath(), { force: true });
+  if (configPath === void 0) (0, import_node_fs9.rmSync)(announcementPath(), { force: true });
   await server.close();
   await service.stop();
 }
@@ -51944,7 +52038,7 @@ function isAlive(pid) {
   }
 }
 async function isOurs({ url: url2, key: key2 }) {
-  const nonce = (0, import_node_crypto11.randomUUID)();
+  const nonce = (0, import_node_crypto12.randomUUID)();
   try {
     const response = await fetch(new URL(`/proof?nonce=${nonce}`, url2), { redirect: "error", signal: AbortSignal.timeout(5e3) });
     return (await response.json()).proof === proofOf(key2, Number(new URL(url2).port), nonce);
@@ -51972,7 +52066,7 @@ function chromeInUse() {
   if (process.platform === "win32") return void 0;
   let lock;
   try {
-    lock = (0, import_node_fs9.readlinkSync)((0, import_node_path13.join)(stateDir(), "chrome-profile", "SingletonLock"));
+    lock = (0, import_node_fs10.readlinkSync)((0, import_node_path13.join)(stateDir(), "chrome-profile", "SingletonLock"));
   } catch {
     return null;
   }
@@ -52013,18 +52107,18 @@ async function startLocal() {
   throw new Error(`the service of this machine did not start: ${lastLine(logPath)} (all of it is in ${logPath})`);
 }
 function launch(folder, logPath) {
-  const log = (0, import_node_fs9.openSync)(logPath, (0, import_node_fs9.existsSync)(logPath) && (0, import_node_fs9.statSync)(logPath).size > MAX_LOG ? "w" : "a", 384);
+  const log = (0, import_node_fs10.openSync)(logPath, (0, import_node_fs10.existsSync)(logPath) && (0, import_node_fs10.statSync)(logPath).size > MAX_LOG ? "w" : "a", 384);
   const child = (0, import_node_child_process3.spawn)(process.execPath, [process.argv[1], "serve", "--idle-minutes", String(IDLE_MINUTES)], { cwd: folder, detached: true, stdio: ["ignore", log, log], windowsHide: true });
-  (0, import_node_fs9.closeSync)(log);
+  (0, import_node_fs10.closeSync)(log);
   let isOver2 = false;
   child.once("exit", () => isOver2 = true);
   child.once("error", () => isOver2 = true);
   child.unref();
   return () => isOver2;
 }
-var lastLine = (path) => (0, import_node_fs9.readFileSync)(path, "utf8").trim().split("\n").at(-1) ?? "";
+var lastLine = (path) => (0, import_node_fs10.readFileSync)(path, "utf8").trim().split("\n").at(-1) ?? "";
 function connect() {
-  const agent = (0, import_node_crypto11.randomUUID)();
+  const agent = (0, import_node_crypto12.randomUUID)();
   let starting = null;
   const local = () => starting ??= startLocal().catch((error62) => {
     starting = null;

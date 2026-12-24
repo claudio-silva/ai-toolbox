@@ -208,7 +208,7 @@ Accessory buttons (`dismiss` and `edit.open`) are refused if they submit a form 
 
 The limits are those of `policySchema`, in `config.ts`, which `strict.limits` replaces field by field, also inside each kind of write in `writes`: to change `publish.perDay`, for example, leaves the lower limit of a new account in force. The secret that signs authorizations is in a file apart from the keys, because an agent has its key and must not be able to authorise itself.
 
-Before a session of a real strict site, `home-router.ts` reads the routes from Windows and identifies the router that has all of the wide ones: the default route and the large blocks into which a VPN divides it. The user decided to use no external service, so the operator and the public address remain unknown. The session line of the log has the MAC address of the router in `network`, or `not-checked` for general and simulated sites.
+Before a session of a real strict site, `home-router.ts` reads the routes from Windows and identifies the router that has all of the wide ones: the default route and the large blocks into which a VPN divides it. Among routes to the same destination, only the one with the lowest metric counts (the metric of the route plus that of its interface), because Windows uses that one and may not know the router through the others. The user decided to use no external service, so the operator and the public address remain unknown. The session line of the log has the MAC address of the router in `network`, or `not-checked` for general and simulated sites.
 
 Each refusal in the action log has a `criterion`, which names the rule, such as `write-limits`, `activity-window`, or `site-border`.
 
@@ -274,7 +274,7 @@ aitools install . virtual-web-user -l -C "$(mktemp -d)" -n
 
 ## Known gaps
 
-- The check of the router (`home-router.ts`) has not been run on Windows. Only its decision about a list of routes has a test; the PowerShell script that reads them, `route print`, and the `home-router` command do not.
+- The `home-router` command has been run on one Windows machine, with Ethernet and Wi-Fi connected to the same router. It identified the router, and reading the routes took about 3 seconds. An exit node, a VPN, and the check before a session, with its use of `route print`, have not been tried there.
 - `test/strict-installation.test.ts` runs a strict site from an installation file with the published program, but only with the simulated marketplace and `input: "cdp"`. The strict policy from such a file, with the input of Windows, has not been tried.
 - `upload` waits for as many new pictures as files, so uploading a document ends with `expect_failed` even if the site accepted it.
 - macOS and a visible window on Linux have not been tested, and neither has `input: "cdp"` on Windows. With Google Chrome on Linux, only opening and reading a page was tried.

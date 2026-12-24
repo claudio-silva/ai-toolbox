@@ -73,7 +73,7 @@ async function main(): Promise<void> {
   if (command === 'home-router') {
     const routes = await readRoutes();
     const router = routerOf(routes);
-    if (router === null) throw new Error(`The connection does not go through a single router that can be identified. Turn off any VPN or exit node. The routes are:\n${routes.map(({ destination, nextHop, interface: by, mac }) => `  ${destination} by ${by}, to ${nextHop} (${mac ?? 'no MAC address'})`).join('\n')}`);
+    if (router === null) throw new Error(`The connection does not go through a single router that can be identified. Turn off any VPN or exit node. The routes are:\n${routes.map(({ destination, nextHop, interface: by, mac, metric }) => `  ${destination} by ${by}, to ${nextHop} (${mac ?? 'no MAC address'}, metric ${metric})`).join('\n')}`);
     return console.log(`"homeRouter": "${router}"`);
   }
   if (command === 'stop') {

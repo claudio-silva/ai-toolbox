@@ -40357,13 +40357,20 @@ function assertListenHost(host) {
 }
 
 // src/home-router.ts
-var routesSchema = external_exports.array(external_exports.object({ destination: external_exports.string(), nextHop: external_exports.string(), interface: external_exports.string(), mac: external_exports.string().nullable() }));
+var routesSchema = external_exports.array(external_exports.object({
+  destination: external_exports.string(),
+  nextHop: external_exports.string(),
+  interface: external_exports.string(),
+  mac: external_exports.string().nullable(),
+  /** Of the route and its interface together: Windows uses the lowest one for each destination. */
+  metric: external_exports.number()
+}));
 function isWide({ destination: destination2 }) {
   const size = Number(destination2.split("/")[1]);
   return destination2 !== "224.0.0.0/4" && size < (destination2.includes(":") ? 7 : 8);
 }
 function routerOf(routes) {
-  const wide = routes.filter(isWide);
+  const wide = routes.filter(isWide).filter(({ destination: destination2, metric }, _, all) => all.every((other) => other.destination !== destination2 || other.metric >= metric));
   const [router, ...others] = new Set(wide.map(({ mac: mac4 }) => macAddress.safeParse(mac4).data ?? null));
   return wide.some(({ destination: destination2 }) => destination2.endsWith("/0")) && others.length === 0 && router !== "00:00:00:00:00:00" ? router ?? null : null;
 }
@@ -40374,7 +40381,8 @@ $routes = @(Get-NetRoute -PolicyStore ActiveStore | Where-Object { [int]($_.Dest
   $scope = if ($_.NextHop -like 'fe80:*') { '%' + $_.InterfaceIndex } else { '' }
   try { [void](New-Object Net.NetworkInformation.Ping).Send($_.NextHop + $scope, 500) } catch {}
   $near = @(Get-NetNeighbor -InterfaceIndex $_.InterfaceIndex -IPAddress $_.NextHop -ErrorAction SilentlyContinue | Where-Object { $_.State -notin 'Unreachable', 'Incomplete' })
-  @{ destination = $_.DestinationPrefix; nextHop = $_.NextHop; interface = [string]$_.InterfaceAlias; mac = $(if ($near.Count) { [string]$near[0].LinkLayerAddress } else { $null }) }
+  $metric = [int]$_.RouteMetric + [int](Get-NetIPInterface -InterfaceIndex $_.InterfaceIndex -AddressFamily $_.AddressFamily).InterfaceMetric
+  @{ metric = $metric; destination = $_.DestinationPrefix; nextHop = $_.NextHop; interface = [string]$_.InterfaceAlias; mac = $(if ($near.Count) { [string]$near[0].LinkLayerAddress } else { $null }) }
 })
 ConvertTo-Json -Compress -InputObject $routes
 `;
@@ -41771,7 +41779,7 @@ function createMcpHandler(factory, options = {}) {
 }
 
 // src/version.ts
-var VERSION2 = "0.3.0";
+var VERSION2 = "0.3.1";
 
 // src/mcp/adapter.ts
 var NotSent = class extends Error {
@@ -52103,7 +52111,7 @@ async function main() {
     const routes = await readRoutes();
     const router = routerOf(routes);
     if (router === null) throw new Error(`The connection does not go through a single router that can be identified. Turn off any VPN or exit node. The routes are:
-${routes.map(({ destination: destination2, nextHop, interface: by, mac: mac4 }) => `  ${destination2} by ${by}, to ${nextHop} (${mac4 ?? "no MAC address"})`).join("\n")}`);
+${routes.map(({ destination: destination2, nextHop, interface: by, mac: mac4, metric }) => `  ${destination2} by ${by}, to ${nextHop} (${mac4 ?? "no MAC address"}, metric ${metric})`).join("\n")}`);
     return console.log(`"homeRouter": "${router}"`);
   }
   if (command === "stop") {

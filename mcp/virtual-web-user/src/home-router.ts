@@ -10,7 +10,7 @@ import type { NetworkProbe } from './sessions.ts';
  * the local network, so a VPN or another connection in the router itself is not noticed.
  */
 
-const routesSchema = z.array(z.object({ destination: z.string(), nextHop: z.string(), interface: z.string(), mac: z.string().nullable() }));
+const routesSchema = z.array(z.object({ destination: z.string(), nextHop: z.string(), interface: z.string(), mac: z.string().nullable(), /** Of the route and its interface together: Windows uses the lowest one for each destination. */ metric: z.number() }));
 export type Route = z.output<typeof routesSchema>[number];
 
 /** Parts of the address space so large that only a default route, or a VPN that divides it, has them. */
@@ -19,9 +19,9 @@ function isWide({ destination }: Route): boolean {
   return destination !== '224.0.0.0/4' && size < (destination.includes(':') ? 7 : 8);
 }
 
-/** The router that has the default route and every other wide one, or null. A VPN, or an exit node, has no router with a MAC address. */
+/** The router that has the default route and every other wide one that Windows uses, or null. A VPN, or an exit node, has no router with a MAC address. */
 export function routerOf(routes: readonly Route[]): string | null {
-  const wide = routes.filter(isWide);
+  const wide = routes.filter(isWide).filter(({ destination, metric }, _, all) => all.every((other) => other.destination !== destination || other.metric >= metric));
   const [router, ...others] = new Set(wide.map(({ mac }) => macAddress.safeParse(mac).data ?? null));
   return wide.some(({ destination }) => destination.endsWith('/0')) && others.length === 0 && router !== '00:00:00:00:00:00' ? (router ?? null) : null;
 }
@@ -34,7 +34,8 @@ $routes = @(Get-NetRoute -PolicyStore ActiveStore | Where-Object { [int]($_.Dest
   $scope = if ($_.NextHop -like 'fe80:*') { '%' + $_.InterfaceIndex } else { '' }
   try { [void](New-Object Net.NetworkInformation.Ping).Send($_.NextHop + $scope, 500) } catch {}
   $near = @(Get-NetNeighbor -InterfaceIndex $_.InterfaceIndex -IPAddress $_.NextHop -ErrorAction SilentlyContinue | Where-Object { $_.State -notin 'Unreachable', 'Incomplete' })
-  @{ destination = $_.DestinationPrefix; nextHop = $_.NextHop; interface = [string]$_.InterfaceAlias; mac = $(if ($near.Count) { [string]$near[0].LinkLayerAddress } else { $null }) }
+  $metric = [int]$_.RouteMetric + [int](Get-NetIPInterface -InterfaceIndex $_.InterfaceIndex -AddressFamily $_.AddressFamily).InterfaceMetric
+  @{ metric = $metric; destination = $_.DestinationPrefix; nextHop = $_.NextHop; interface = [string]$_.InterfaceAlias; mac = $(if ($near.Count) { [string]$near[0].LinkLayerAddress } else { $null }) }
 })
 ConvertTo-Json -Compress -InputObject $routes
 `;

@@ -1,6 +1,7 @@
 import jpeg from 'jpeg-js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ConfigInput } from '../src/config.ts';
+import { SimulatedInputSource, SimulatedNotice } from '../src/user/simulated.ts';
 import { withBrowser } from './support/harness.ts';
 import { servePages, type Pages } from './support/pages.ts';
 import { ACCOUNT, CLIENT, configFor, SITE } from './support/setup.ts';
@@ -137,6 +138,16 @@ describe('with the general policy', () => {
 });
 
 describe('next to a strict site', () => {
+  it('a real one, whose connection nothing verifies, does not stop the work in the others', async () => {
+    t.wire.fenced = true;
+    const { config } = installation(general([`http://127.0.0.1:${web.port}`]), true);
+    Object.assign(config.sites![SITE]!, { simulated: false, origins: ['https://market.example'] });
+    const s = await t.start({ config, options: { machine: { source: new SimulatedInputSource(), notice: new SimulatedNotice() } } });
+    const request = { site: 'web', mode: 'write', epoch: s.epoch, steps: [{ open: local('/next') }] };
+    expect(await s.service.runs.run(CLIENT, request)).toMatchObject({ status: 'done' });
+    expect(s.log('session_start')).toMatchObject([{ site: 'web', network: { router: 'not-checked' } }]);
+  });
+
   it('no way leads the general policy to it', async () => {
     t.wire.fenced = true;
     const s = await t.start(installation(general([`http://127.0.0.1:${web.port}`, 'http://localhost:*']), true));

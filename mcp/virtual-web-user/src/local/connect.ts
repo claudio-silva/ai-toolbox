@@ -25,6 +25,9 @@ interface Address {
   key: string;
 }
 
+/** The first version without access to every site. One before it is never used, not even while it cannot be replaced. */
+const CLOSED_SINCE = '0.3.0';
+
 /** A variable that still has its own name is one that nobody filled in: that is how `aitools` leaves them. */
 function variable(name: string): string | undefined {
   const value = process.env[name]?.trim();
@@ -73,7 +76,7 @@ async function isOurs({ url, key }: Address): Promise<boolean> {
 }
 
 /** The service of this machine, if it is running. */
-export async function findLocal(): Promise<(Address & Omit<Announcement, 'url'>) | null> {
+export async function findLocal(): Promise<(Address & Announcement) | null> {
   const announced = readJson(announcementPath()) as Announcement | null;
   const keys = readJson(join(stateDir(), 'keys.json')) as Record<string, string> | null;
   const key = keys?.[LOCAL];
@@ -117,10 +120,15 @@ export function isNewer(version: string, than: string): boolean {
   return at >= 0 && a[at]! > (b[at] ?? -1);
 }
 
+function closed<T extends Announcement>(found: T): T {
+  if (!isNewer(CLOSED_SINCE, found.version)) return found;
+  throw new Error(`a service of version ${found.version} is still running, which can open any site, and it is in use or in the hands of the user. This version sends nothing to it. Ask the user to run "stop" when they no longer need its Chrome window; a pause stays in force until they run "resume"`);
+}
+
 async function startLocal(): Promise<Address> {
   const found = await findLocal();
   // Two versions may be installed: if each one replaced the other, neither would last.
-  if (found && (!isNewer(VERSION, found.version) || (await stopLocal(false)) === 'refused')) return found;
+  if (found && (!isNewer(VERSION, found.version) || (await stopLocal(false)) === 'refused')) return closed(found);
   // Here the reason reaches the agent; in the other process it would stay in a file.
   findChrome();
   const folder = makePrivate(stateDir());
@@ -132,7 +140,7 @@ async function startLocal(): Promise<Address> {
   while (elapsed() < START_MS) {
     // Two agents may start at the same time: only one service stays, and serves both.
     const running = await findLocal();
-    if (running) return running;
+    if (running) return closed(running);
     if (!isOver()) {
       await delay(100);
       continue;

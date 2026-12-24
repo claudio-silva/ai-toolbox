@@ -10,5 +10,5 @@
       "VIRTUAL_WEB_USER_KEY": "$VIRTUAL_WEB_USER_KEY"
     }
   },
-  "message": "Needs Node.js 24.19 or later and Google Chrome. Nothing else has to be configured: leave VIRTUAL_WEB_USER_URL and VIRTUAL_WEB_USER_KEY empty, unless the browser runs on another machine. Restart the agent after installing, so that it loads the new server."
+  "message": "Needs Node.js 24.19 or later and Google Chrome. No site can be opened until you allow it: see \"Allowing sites\" in the README. Leave VIRTUAL_WEB_USER_URL and VIRTUAL_WEB_USER_KEY empty, unless the browser runs on another machine. Restart the agent after installing, so that it loads the new server."
 }

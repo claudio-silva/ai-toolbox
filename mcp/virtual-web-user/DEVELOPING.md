@@ -44,7 +44,7 @@ flowchart LR
 | `src/cli.ts` | The commands |
 | `src/mcp/adapter.ts` | The three tools, for both transports |
 | `src/mcp/http.ts` | MCP over Streamable HTTP |
-| `src/local/` | State folder, configuration file, detection of Chrome, and life cycle of the local service |
+| `src/local/` | State folder, allowed sites, configuration file, detection of Chrome, and life cycle of the local service |
 | `src/server.ts` | The HTTP API, authentication, and checks of `Host` and `Origin` |
 | `src/service.ts`, `src/sessions.ts`, `src/runs.ts` | Startup, the queue, and the execution of requests |
 | `src/executor.ts` | The steps |
@@ -52,6 +52,7 @@ flowchart LR
 | `src/hand.ts`, `src/input/` | Movement, clicks, and typing |
 | `src/windows/` | The real mouse and keyboard of Windows, the watch of the user, and the notice |
 | `src/chrome/` | The DevTools Protocol, including the closed list of methods in `methods.ts` |
+| `src/home-router.ts` | The router through which Windows reaches the internet, for strict sites |
 | `src/operation.ts`, `src/classify.ts`, `src/governor.ts` | The strict policy: declared operations, what a free step may do, and the limits |
 | `src/page/` | The model of a page, targets, and conditions |
 | `src/general.ts`, `src/general-governor.ts`, `src/chrome/fence.ts` | The general policy |
@@ -141,10 +142,24 @@ The `mcp` command does not control Chrome. It looks for the service that is anno
 - `service.json` may be out of date, and another program may be listening at its address. Before each request, the client sends a random value to `/proof`, and sends the key only if the answer was computed with that key.
 - The service listens on a free loopback port. Its key is in a file that only the user can read.
 - It starts on the first call of a tool, not when the agent starts, since most agent sessions never use the browser.
-- Only a later version replaces the running service, and only while no session, queue, or pause exists.
+- Only a later version replaces the running service, and only while no session, queue, or pause exists. Until then, both versions share it, unless it is older than [the list of allowed sites](#the-sites-of-the-local-service).
 - `stop` waits for its process, which holds the profile until it ends.
 - A variable whose value is its own placeholder, such as `$VIRTUAL_WEB_USER_URL`, counts as absent, because `aitools` writes placeholders for values that were not given.
 - A configuration error is returned as the answer to every tool call. If the server failed to start instead, most agents would show no reason.
+
+### The sites of the local service
+
+The user requires that the local service open nothing by default, and that each use of the browser be allowed for a purpose and for a time. `local/allowed-sites.ts` reads and writes the list, and the README describes [what it protects](README.md#what-this-protects-and-what-it-does-not).
+
+- `origins`, in the general policy, can be a function that returns the sites allowed at the moment. `whyNot` calls it for each address, and the fence for each request of Chrome. The file is read every time, because it is small, and because a copy in memory could be out of date.
+- An agent may ask for nothing while its pages keep working, and a page can outlive its session: it can change its address, or open a window later. `chrome/agent-pages.ts` therefore records every page that the service opened, and every window opened by one of them, until the page closes. `Gate.enforce` runs every second, closes those whose site is no longer allowed, and ends the session if its page is one of them.
+- The site of a page is the last allowed origin that it had. A `blob:` address contains its origin, a window without an address has the origin of the page that opened it, and the address of a navigation that the fence stopped does not count.
+- After a pause, a recorded page at another site, which is not allowed, is one that the user took there, so the record drops it. Windows that appeared during the pause are never recorded, even if a page opened them by itself, because Chrome does not report who did it.
+- Service workers outlive the pages, so the fence stops their requests when their site was allowed and is no longer. Such a site is one that agents visited since the service started, or one in an ended entry that is still in the list. After a restart of the service, the workers of an entry that was removed before it are therefore not recognised. A worker of any other origin belongs to a frame of an allowed page, and is not stopped.
+- The refusal has a reason of its own, `site_not_allowed`. The adapter adds the instruction for the agent in `next`, outside `untrusted`, because the instruction comes from the service and not from a page.
+- Chrome starts with the first session, and not with the service. Asking for the state of the service therefore opens no browser.
+- `connect.ts` never uses a service older than 0.3.0 (`CLOSED_SINCE`), which would open any site. It does not end one that is paused either, because the user may be working in its Chrome.
+- No tool, and no path of the HTTP API, changes the list.
 
 ### Agents that share a key
 
@@ -156,9 +171,9 @@ Agents of one machine use the same key. Each `mcp` process therefore generates a
 
 A policy belongs to a site in the configuration of the installation. No request, recipe, or tool can select or change it.
 
-The **general** policy is the only one available. Steps are unrestricted within the allowed origins, and the agent establishes the result with `expect`. The policy limits the pace, the duration of a session, and the addresses. The site name, the mode, and the epoch may be omitted from requests.
+In the **general** policy, steps are unrestricted within the allowed origins, and the agent establishes the result with `expect`. The policy limits the pace, the duration of a session, and the addresses. The site name, the mode, and the epoch may be omitted from requests.
 
-The **strict** policy is intended for sites where an unintended action has consequences. Most of the code about effects, authorisations, grants, recipes, and quotas belongs to it. It has not been tried on any real site, so `installation.ts` refuses it. [The strict policy](#the-strict-policy) describes it. The entry points `src/main.ts` and `src/mcp/main.ts` use the complete internal configuration, and only the tests run them.
+The **strict** policy is intended for sites where an unintended action has consequences. Most of the code about effects, authorisations, grants, recipes, and quotas belongs to it. It has never been tried on a real site, so `installation.ts` refuses it unless the owner sets `strict.enabled`. [The strict policy](#the-strict-policy) describes it. The declarations of a strict site in the installation file go unchanged to the schema in `config.ts`, which is their only definition and refuses unknown fields. The entry points `src/main.ts` and `src/mcp/main.ts` use the complete internal configuration, and only the tests run them.
 
 When both exist in one installation, a strict origin must not be reachable through the general policy. Two mechanisms ensure this:
 
@@ -166,6 +181,8 @@ When both exist in one installation, a strict origin must not be reachable throu
 2. **The fence.** The site decides where redirects, scripts, forms, and new windows lead, so `chrome/fence.ts` intercepts every request of the browser and blocks those that are not allowed. It is active only if a general site has restrictions. Service workers outlive the tabs of their site, and Chrome may start them again, so the fence also remains in force while no general site has the browser: it then blocks every request to a strict origin from a worker of any other origin. Chrome identifies the worker that makes each request. The fence is lowered while the user has the browser.
 
 `test/general.test.ts` tries each way to a strict origin and examines what its server received, not what the service reported. Chrome does not submit WebSockets, connections opened in advance, or preloaded pages to the fence. `chrome/launch.ts` turns preloading off in the preferences of the profile when the fence is needed; the command-line options that were tried had no effect. A strict origin and an origin in `except` receive no other request. An origin that is only missing from an explicit list cannot be opened as a page, but an allowed page can load images, scripts, and frames from it.
+
+A general site cannot be above or under the domain of a real strict one either (`sharingDomain` in `general.ts`), because its pages may share the cookies of the sign-in. Siblings are refused only when a pattern covers them: to recognise one that is listed exactly, the service would need the public suffix list.
 
 An explicit list of general origins is mandatory next to a strict site, and when the service listens beyond the loopback interface.
 
@@ -188,6 +205,10 @@ The destination of a link or a form is the address that the browser will use: `a
 | `savesOnlyWhenSubmitted` | A statement by the author of the declaration that the site saves nothing before the submission. |
 
 Accessory buttons (`dismiss` and `edit.open`) are refused if they submit a form or lead to an undeclared address. Entries cannot have a fragment, because opening one may not load a new document.
+
+The limits are those of `policySchema`, in `config.ts`, which `strict.limits` replaces field by field, also inside each kind of write in `writes`: to change `publish.perDay`, for example, leaves the lower limit of a new account in force. The secret that signs authorizations is in a file apart from the keys, because an agent has its key and must not be able to authorise itself.
+
+Before a session of a real strict site, `home-router.ts` reads the routes from Windows and identifies the router that has all of the wide ones: the default route and the large blocks into which a VPN divides it. The user decided to use no external service, so the operator and the public address remain unknown. The session line of the log has the MAC address of the router in `network`, or `not-checked` for general and simulated sites.
 
 Each refusal in the action log has a `criterion`, which names the rule, such as `write-limits`, `activity-window`, or `site-border`.
 
@@ -217,7 +238,7 @@ With `input: "cdp"`, the input does not use the pointer of the system, so there 
 
 ## Tests
 
-The tests need neither the network nor an account. `fake-market/` is a simulated marketplace that exercises the strict policy, and `examples/` contains its configuration and recipes. `test/local.test.ts` runs the generated file as an agent would, so build it first.
+The tests need neither the network nor an account. `fake-market/` is a simulated marketplace that exercises the strict policy, and `examples/` contains its configuration and recipes. `test/local.test.ts`, `test/local-interrupted.test.ts`, `test/allowed-sites.test.ts`, and `test/strict-installation.test.ts` run the generated file as an agent would, so build it first.
 
 A test must protect behaviour that matters to users or to correctness.
 
@@ -253,7 +274,11 @@ aitools install . virtual-web-user -l -C "$(mktemp -d)" -n
 
 ## Known gaps
 
+- The check of the router (`home-router.ts`) has not been run on Windows. Only its decision about a list of routes has a test; the PowerShell script that reads them, `route print`, and the `home-router` command do not.
+- `test/strict-installation.test.ts` runs a strict site from an installation file with the published program, but only with the simulated marketplace and `input: "cdp"`. The strict policy from such a file, with the input of Windows, has not been tried.
 - `upload` waits for as many new pictures as files, so uploading a document ends with `expect_failed` even if the site accepted it.
 - macOS and a visible window on Linux have not been tested, and neither has `input: "cdp"` on Windows. With Google Chrome on Linux, only opening and reading a page was tried.
 - Touch and pens have only been tried with the simulated devices of Windows. In the last run, all 24 touches paused the service, and a button that it held was released within 93 ms. A touch that ended in under a millisecond was missed in 4 of 6 drags of an earlier run: the run ended with `moved`, and the service did not pause. One movement of the service that was already under way arrived 29 ms after a touch. Real devices, and those of remote access, have not been tried.
 - The trials on Windows simulate the user with another process. A person who arrives through remote access in the middle of an action, a real change of resolution during a drag, and a locked session have not been tried.
+- The upgrade from version 0.2.0 was tried once by hand, on Linux, with the published file of that version, both paused and idle. The tests only simulate an older version by its announced number.
+- The scheduled task of `windows-setup.ps1` uses the identity of the process since 0.3.0, because its creation failed over SSH. The corrected script has not been run yet.

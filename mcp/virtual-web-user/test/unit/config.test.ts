@@ -44,7 +44,7 @@ describe('configuration', () => {
     ['a destination that does not say which object it is for', withOperations(({ message }) => { message!.form.submit.to = '/api/mensagens'; }), 'nothing ties the destination'],
     ['an entry that may not load the page again', { ...example, sites: { trocai: { ...site, entries: { ...site.entries, 'my-listings': '/os-meus-anuncios#lista' } } } }, 'fragment'],
     ['a form that may save by itself', { ...example, sites: { trocai: { ...site, operations: { ...site.operations!, edit: { ...site.operations!.edit!, form: { ...site.operations!.edit!.form, savesOnlyWhenSubmitted: false } } } } } }, 'expected true'],
-    ['an operation without limits', { ...example, policy: { writes: { publish: { perDay: 3 } } } }, 'no limits for'],
+    ['a field that spends a kind without limits', withOperations(({ edit }) => { edit!.form.fields.price!.spends = 'promotion'; }), 'no limits for promotion'],
     ['a kind of write without limits', { ...example, policy: { writes: { accept: {} } } }, 'has no limit'],
   ])('refuses %s', (_, config, message) => {
     expect(problems(config)).toContain(message);
@@ -57,6 +57,17 @@ describe('configuration', () => {
       sessions: { perAccountPerDay: 6, totalPerDay: 12, maxMinutes: 25, gapMinutes: 20 },
       withdrawal: { maxMinutes: 5, maxPages: 10, perSalePerAccount: 3 },
       pace: { minMs: 2000, pauseMs: [5000, 18_000], maxPages: 30 },
+    });
+  });
+
+  it('a limit of a kind of write leaves the others of that kind, and the other kinds, as they were', () => {
+    const { writes } = policySchema.parse({ writes: { publish: { perDay: 2 }, message: { perDay: 10 }, price: { objectIntervalHours: 72 } } });
+    expect(writes).toEqual({
+      publish: { perDay: 2, perDayNewAccount: 1, countsAs: [] },
+      edit: { perDay: 4, countsAs: [] },
+      price: { objectIntervalHours: 72, countsAs: ['edit'] },
+      message: { perDay: 10, perHour: 6, minReplyDelayMs: 120_000, countsAs: [] },
+      withdraw: { countsAs: ['edit'] },
     });
   });
 

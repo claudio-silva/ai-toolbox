@@ -1,92 +1,19 @@
-import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { describe, expect, it, vi } from 'vitest';
 import { bundle, BUNDLE } from '../scripts/build.ts';
 import { Store } from '../src/store.ts';
 import { VERSION } from '../src/version.ts';
-import { executable } from './support/chromium.ts';
-import { servePages, type Pages } from './support/pages.ts';
+import { read, run, until, withProgram } from './support/program.ts';
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 60_000 });
-const run = promisify(execFile);
-const read = (path: string) => readFileSync(path, 'utf8');
-
-let web: Pages;
-let home: string;
-const clients: Client[] = [];
-const page = (html: string) => `<!doctype html><title>Demo</title><main>${html}</main>`;
-beforeAll(async () => {
-  web = await servePages((path) => {
-    if (path.startsWith('/form')) return page('<form action="/sent"><label>Name <input name="name"></label><button>Send</button></form>');
-    if (path === '/webdriver') return page('<h1></h1><script>document.querySelector("h1").textContent = `webdriver is ${navigator.webdriver}`</script>');
-    if (path.startsWith('/go?')) return page(`<h1>Go</h1><script>location.href = ${JSON.stringify(decodeURIComponent(path.slice(4)))}</script>`);
-    return page(`<h1>${path}</h1>`);
-  });
-  home = mkdtempSync(join(tmpdir(), 'virtual-web-user-test-'));
-});
-afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close();
-  await cli('stop');
-});
-afterAll(() => {
-  web.close();
-  rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-});
-
-/** What an installation by aitools leaves in the environment, on a machine without any other configuration. */
-const environment = (more: Record<string, string> = {}): Record<string, string> => ({
-  PATH: process.env.PATH!,
-  HOME: home,
-  XDG_STATE_HOME: join(home, 'state'),
-  VIRTUAL_WEB_USER_CHROME: executable,
-  VIRTUAL_WEB_USER_URL: '$VIRTUAL_WEB_USER_URL',
-  VIRTUAL_WEB_USER_KEY: '$VIRTUAL_WEB_USER_KEY',
-  ...more,
-});
-const cliWith = (more: Record<string, string>, ...args: string[]) => run(process.execPath, [BUNDLE, ...args], { env: environment(more) });
-const cli = (...args: string[]) => cliWith({}, ...args);
-const state = (name: string) => join(home, 'state', 'virtual-web-user', name);
-const service = () => JSON.parse(read(state('service.json'))) as { url: string; pid: number };
-
-/** The main process of each Chrome that uses the profile of this test, without the process that watches over it. */
-const browsers = async () => (await run('ps', ['-eo', 'pid,args'])).stdout.split('\n').filter((line) => line.includes(`--user-data-dir=${state('chrome-profile')}`) && !line.includes('--type=') && !line.includes(' -e '));
-
-const pidOf = (line: string) => Number(line.trim().split(' ')[0]);
-async function until(condition: () => boolean | Promise<boolean>): Promise<void> {
-  for (let waited = 0; !(await condition()); waited += 50) {
-    if (waited > 20_000) throw new Error('it never happened');
-    await delay(50);
-  }
-}
-
-const configure = (config: object) => {
-  const path = join(home, 'serve.json');
-  writeFileSync(path, JSON.stringify(config));
-  return path;
-};
-
-type Call = (name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
-async function connected(transport: StdioClientTransport | StreamableHTTPClientTransport): Promise<Call> {
-  const client = new Client({ name: 'test', version: '1' });
-  clients.push(client);
-  await client.connect(transport);
-  return async (name, args) => {
-    const { content } = await client.callTool({ name, arguments: args });
-    const { text } = (content as { text: string }[])[0]!;
-    return text.startsWith('{') ? (JSON.parse(text) as Record<string, unknown>) : { text };
-  };
-}
-const agent = (more: Record<string, string> = {}) => connected(new StdioClientTransport({ command: process.execPath, args: [BUNDLE, 'mcp'], env: environment(more), stderr: 'ignore' }));
-const send = (name: string) => ({ steps: [{ open: `http://127.0.0.1:${web.port}/form` }, { fill: { Name: name } }, { click: 'button:Send', expect: { url: `/sent?name=${name}` } }] });
+const t = withProgram();
+const { address, agent, browsers, cli, clients, connected, send, service, state } = t;
 
 it('the published file is the one that the source gives', async () => {
   expect(read(BUNDLE) === (await bundle()), 'run "pnpm build"').toBe(true);
@@ -107,7 +34,7 @@ describe('without any configuration', () => {
 
     // While one has a session the other waits, and cannot see or touch anything of it.
     const { session } = await first('browser_session', { action: 'open' });
-    const mine = await first('browser_run', { session, key: 'same', steps: [{ open: `http://127.0.0.1:${web.port}/mine` }] });
+    const mine = await first('browser_run', { session, key: 'same', steps: [{ open: address('/mine') }] });
     expect(await first('browser_session', { action: 'status' })).toMatchObject({ active: { session } });
     expect(JSON.stringify(await second('browser_session', { action: 'status' }))).not.toContain(session);
     expect(await second('browser_look', { session })).toEqual({ error: 'unknown session' });
@@ -115,16 +42,16 @@ describe('without any configuration', () => {
     expect(await second('browser_run', { run: mine.run })).toEqual({ error: 'unknown run' });
     // An agent that is gone does not leave its request behind.
     const third = await agent();
-    void third('browser_run', { steps: [{ open: `http://127.0.0.1:${web.port}/nobody` }] }).catch(() => {});
+    void third('browser_run', { steps: [{ open: address('/nobody') }] }).catch(() => {});
     await until(async () => ((await first('browser_session', { action: 'status' })).queue as unknown[]).length === 1);
     await clients.pop()!.close();
     await until(async () => ((await first('browser_session', { action: 'status' })).queue as unknown[]).length === 0);
-    const waiting = second('browser_run', { steps: [{ open: `http://127.0.0.1:${web.port}/theirs` }, { expect: { visible: 'heading:/theirs' } }] });
+    const waiting = second('browser_run', { steps: [{ open: address('/theirs') }, { expect: { visible: 'heading:/theirs' } }] });
     await delay(1000);
     expect(await first('browser_look', { session, find: 'heading:/mine' })).toMatchObject({ status: 'done', untrusted: { page: { url: expect.stringContaining('/mine') } } });
     await first('browser_session', { action: 'close', session });
     expect(await waiting).toMatchObject({ status: 'done' });
-    expect(web.hits).not.toContain('GET /nobody');
+    expect(t.web.hits).not.toContain('GET /nobody');
 
     // Ended by the user, it takes its Chrome with it, and the next call starts another one.
     await cli('stop');
@@ -133,52 +60,15 @@ describe('without any configuration', () => {
     expect(service().pid).not.toBe(pid);
   });
 
-  it('the user takes the browser and gives it back, and the end of Chrome or of the service breaks nothing', async () => {
-    const [first, second] = [await agent(), await agent()];
-    const { session } = await first('browser_session', { action: 'open' });
-    const waiting = second('browser_run', send('Ana'));
-    await until(async () => ((await first('browser_session', { action: 'status' })).queue as unknown[]).length === 1);
-    process.kill(pidOf((await browsers())[0]!));
-    // The session that lost its Chrome does not hold the other one.
-    expect(await waiting).toMatchObject({ status: 'done' });
-    expect(await first('browser_run', { session, steps: [{ look: true }] })).toMatchObject({ stoppedAt: { reason: 'session_expired' } });
-
-    await cli('pause');
-    expect(await first('browser_run', send('Rui'))).toMatchObject({ status: 'stopped', stoppedAt: { reason: 'user_active' } });
-    expect(await browsers()).toHaveLength(1);
-    // Asking for it again opens it again, if it was closed meanwhile.
-    process.kill(pidOf((await browsers())[0]!));
-    await until(async () => (await browsers()).length === 0);
-    await cli('pause');
-    expect(await browsers()).toHaveLength(1);
-    await cli('resume');
-    expect(await first('browser_run', send('Eva'))).toMatchObject({ status: 'done' });
-    // Nothing is left behind by a service that could not end by itself, not even when Chrome is with the user.
-    await cli('pause');
-    process.kill(service().pid, 'SIGKILL');
-    await until(async () => (await browsers()).length === 0);
-    await expect(cliWith({ VIRTUAL_WEB_USER_CHROME: '/bin/false' }, 'pause')).rejects.toMatchObject({ stderr: expect.stringContaining('did not open') });
-    await cli('stop');
-    await cli('resume');
-  });
-
   it('Chrome does not report automation to the pages, and no agent reaches the port that controls it', async () => {
     const call = await agent();
-    expect(await call('browser_run', { steps: [{ open: `http://127.0.0.1:${web.port}/webdriver` }, { expect: { visible: 'heading:webdriver is false' } }] })).toMatchObject({ status: 'done' });
+    expect(await call('browser_run', { steps: [{ open: address('/webdriver') }, { expect: { visible: 'heading:webdriver is false' } }] })).toMatchObject({ status: 'done' });
     const [, port] = /--remote-debugging-port=(\d+)/.exec((await browsers())[0]!)!;
     const tabs = `http://localhost:${port}/json/list`;
     expect(await call('browser_run', { steps: [{ open: tabs }] })).toMatchObject({ stoppedAt: { reason: 'forbidden' } });
-    const taken = await call('browser_run', { steps: [{ open: `http://127.0.0.1:${web.port}/go?${encodeURIComponent(tabs)}` }, { wait: { visible: 'text:devtoolsFrontendUrl' } }] });
+    const taken = await call('browser_run', { steps: [{ open: `http://127.0.0.1:${t.web.port}/go?${encodeURIComponent(tabs)}` }, { wait: { visible: 'text:devtoolsFrontendUrl' } }] });
     expect(taken).toMatchObject({ stoppedAt: { reason: 'left_site' } });
     expect(JSON.stringify(taken)).not.toContain('devtoolsFrontendUrl');
-  });
-
-  it('a service that is killed leaves no Chrome behind, and the next one uses the same profile', async () => {
-    const call = await agent();
-    await call('browser_run', send('Ana'));
-    process.kill(service().pid, 'SIGKILL');
-    await until(async () => (await browsers()).length === 0);
-    expect(await call('browser_run', send('Rui'))).toMatchObject({ status: 'done' });
   });
 
   it('a service that cannot start yet creates no key, and is started again', async () => {
@@ -196,20 +86,29 @@ describe('without any configuration', () => {
     expect(await answer).toMatchObject({ queue: [] });
   });
 
-  it('only a later version takes the place of the service, and never while it is in use', async () => {
+  it('a later version takes the place of the service, never while it is in use, and never uses one that opens any site', async () => {
     const call = await agent();
     await call('browser_session', { action: 'status' });
     const { pid } = service();
     const callAs = async (version: string) => {
       writeFileSync(state('service.json'), JSON.stringify({ ...service(), version }));
-      await (await agent())('browser_session', { action: 'status' });
-      return service().pid;
+      const answer = await (await agent())('browser_session', { action: 'status' });
+      return { pid: service().pid, answer: JSON.stringify(answer) };
     };
-    expect(await callAs('99.0.0')).toBe(pid);
+    expect(await callAs('99.0.0')).toEqual({ pid, answer: expect.stringContaining('allowedSites') });
     const { session } = await call('browser_session', { action: 'open' });
-    expect(await callAs('0.0.9')).toBe(pid);
+    const refused = { pid, answer: expect.stringContaining('This version sends nothing to it') };
+    expect(await callAs('0.2.0')).toEqual(refused);
     await call('browser_session', { action: 'close', session });
-    expect(await callAs('0.0.9')).not.toBe(pid);
+    // Announced as what it really is, so that the pause reaches it.
+    writeFileSync(state('service.json'), JSON.stringify({ ...service(), version: VERSION }));
+    await cli('pause');
+    expect(await callAs('0.2.0')).toEqual(refused);
+    await cli('stop');
+    expect(await call('browser_run', send('Ana'))).toMatchObject({ stoppedAt: { reason: 'user_active' } });
+    await cli('resume');
+    const { pid: next } = service();
+    expect(await callAs('0.2.0')).toEqual({ pid: expect.not.toSatisfy((other: number) => other === next), answer: expect.stringContaining('allowedSites') });
   });
 
   it('the key is not sent to another program that is now where the service was', async () => {
@@ -242,20 +141,14 @@ describe('without any configuration', () => {
 
 describe('at an address', () => {
   it('each client uses its own key and sites, by stdio or by Streamable HTTP, and nobody without a key', async () => {
-    const config = configure({
+    const config = {
       listen: { port: 0, names: ['browser.example'] },
       dataDir: 'serve',
-      sites: { demo: { origins: [`http://127.0.0.1:${web.port}`] }, other: { origins: ['https://example.com'] } },
+      sites: { demo: { origins: [address('')] }, other: { origins: ['https://example.com'] } },
       clients: { desk: { sites: ['demo'] }, laptop: { sites: ['other'] } },
-    });
-    const server = execFile(process.execPath, [BUNDLE, 'serve', '--config', config], { env: environment() });
-    const over = new Promise((resolve) => server.once('exit', resolve));
-    try {
-      const url = await new Promise<string>((resolve, reject) => {
-        server.stdout!.on('data', (text: string) => /listening on (\S+),/.exec(text)?.[1] && resolve(/listening on (\S+),/.exec(text)![1]!));
-        server.stderr!.on('data', (text: string) => reject(new Error(text)));
-      });
-      const keys = JSON.parse(read(join(home, 'serve', 'keys.json'))) as Record<string, string>;
+    };
+    await t.serving(config, async (url) => {
+      const keys = JSON.parse(read(join(t.home, 'serve', 'keys.json'))) as Record<string, string>;
       const http = (key: string) => connected(new StreamableHTTPClientTransport(new URL('/mcp', url), { requestInit: { headers: { authorization: `Bearer ${key}` } } }));
       const stdio = await agent({ VIRTUAL_WEB_USER_URL: url, VIRTUAL_WEB_USER_KEY: keys.desk! });
       const desk = await http(keys.desk!);
@@ -267,16 +160,12 @@ describe('at an address', () => {
       const ask = async (headers: Record<string, string>) => (await run('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', '-X', 'POST', ...Object.entries({ authorization: `Bearer ${keys.desk}`, ...headers }).flatMap(([name, value]) => ['-H', `${name}: ${value}`]), `${url}/mcp`])).stdout;
       expect([await ask({ origin: url }), await ask({ host: 'attacker.example' })]).toEqual(['403', '403']);
       expect(await ask({ host: 'browser.example' })).not.toBe('403');
-    } finally {
-      server.kill();
-      await over;
-    }
+    });
   });
 
-  it('refuses a strict site, an open address, and any site beyond this machine', async () => {
+  it('refuses an open address, and any site beyond this machine', async () => {
     const base = { sites: { web: { origins: '*' } }, clients: { desk: {} } };
-    const refusal = async (change: object) => cli('serve', '--config', configure({ ...base, ...change })).then(() => 'started', (error: { stderr: string }) => error.stderr);
-    expect(await refusal({ sites: { ...base.sites, shop: { policy: 'strict', origins: ['https://shop.example'] } } })).toContain('does not support yet');
+    const refusal = async (change: object) => cli('serve', '--config', t.configure({ ...base, ...change })).then(() => 'started', (error: { stderr: string }) => error.stderr);
     expect(await refusal({ listen: { host: '0.0.0.0' } })).toContain('refusing to listen');
     expect(await refusal({ listen: { host: '100.64.0.1' } })).toContain('explicit list');
   });

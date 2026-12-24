@@ -5,12 +5,14 @@ import { systemClock, type Clock, type Random } from './clock.ts';
 import { assertSecrets, type Config, type Secrets } from './config.ts';
 import { Gate, type InputFactory } from './gate.ts';
 import { InstallationGovernor } from './general-governor.ts';
+import type { General } from './general.ts';
 import type { Governor } from './governor.ts';
+import { homeProbe } from './home-router.ts';
 import { Journal, type JournalEvents } from './journal.ts';
 import { Recipes } from './recipes.ts';
 import type { RunResult } from './result.ts';
 import { Runs } from './runs.ts';
-import { MANUAL, policyFacts, Sessions, type NetworkProbe } from './sessions.ts';
+import { MANUAL, NOT_CHECKED, policyFacts, Sessions, type NetworkProbe } from './sessions.ts';
 import { Store } from './store.ts';
 import { UserPresence, type InputSource, type ScreenNotice } from './user/presence.ts';
 import { SimulatedInputSource, SimulatedNotice } from './user/simulated.ts';
@@ -126,7 +128,7 @@ export class Service {
         own.accounts.map((account) => {
           const { site } = config.accounts[account]!;
           const { general } = config.sites[site]!;
-          return [account, general ? { site, policy: 'general', origins: general.origins, except: general.except } : { site, ...governor.remaining(account, now) }];
+          return [account, general ? { site, policy: 'general', ...reachOf(general), except: general.except } : { site, ...governor.remaining(account, now) }];
         }),
       ),
       /** Where the files for `upload` have to be, on the machine of the service. */
@@ -144,6 +146,7 @@ export class Service {
 
   private async connect(): Promise<Pick<JournalEvents['service_start'], 'chrome' | 'selfCheck'>> {
     if (this.sessions.manual !== null) return notRead('manual mode: Chrome was not contacted');
+    if (Object.values(this.config.sites).some(({ general }) => typeof general?.origins === 'function')) return notRead('Chrome starts with the first session');
     // Its window could come to the front of what the user is doing.
     if (this.sessions.untilAway > 0) return notRead('the user is at the machine: Chrome starts with the first session');
     try {
@@ -153,6 +156,13 @@ export class Service {
       return notRead(`no connection to Chrome: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+}
+
+/** What an agent may open, as the state of the service shows it. */
+function reachOf({ origins }: General) {
+  if (typeof origins !== 'function') return { origins };
+  const { sites, problem } = origins();
+  return { allowedSites: sites, ...(problem !== null && { problem }) };
 }
 
 const notRead = (problem: string) => ({ chrome: { version: null, options: null, extensions: null }, selfCheck: { ok: false, problems: [problem] } });
@@ -166,9 +176,9 @@ function simulatedMachine(config: Config): { source: InputSource; notice: Screen
   return { source: new SimulatedInputSource(), notice: new SimulatedNotice() };
 }
 
-/** Without a way to check the network, no strict site can be used, except simulated ones. */
+/** Simulated sites are not on the internet. */
 function defaultProbe(config: Config): NetworkProbe {
-  return () => Promise.resolve(isApart(config) ? { operator: config.homeOperator, ip: '127.0.0.1' } : null);
+  return isApart(config) ? () => Promise.resolve(NOT_CHECKED) : homeProbe();
 }
 
 /**

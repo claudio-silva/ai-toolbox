@@ -25,8 +25,8 @@ const SELLER = 'vendas';
 const READER = 'leitor';
 const THIRD = 'bazar';
 /** Addresses reserved for documentation. */
-const HOME: Network = { operator: 'simulated', ip: '192.0.2.10' };
-const AWAY: Network = { operator: 'mobile', ip: '198.51.100.7' };
+const HOME: Network = { router: '02:00:00:00:00:01' };
+const AWAY: Network = { router: '02:00:00:00:00:02' };
 
 export interface WeekOptions {
   /** First civil day. */

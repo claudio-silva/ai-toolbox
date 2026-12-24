@@ -81,7 +81,7 @@ export function refuseMode(mode: Mode, verb: string): Denial | null {
 export function refuseAddress(site: SiteConfig, url: string): Denial | null {
   if (site.general) {
     const denied = whyNot(site.general, url);
-    return denied === null ? null : { reason: 'forbidden', criterion: 'policy', detail: denied };
+    return denied && { ...denied, criterion: 'policy' };
   }
   if (!ownsAddress(site, url)) return { reason: 'forbidden', criterion: 'site-border', detail: 'the address is outside the site' };
   const { pathname, search } = new URL(url);

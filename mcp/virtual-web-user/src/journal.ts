@@ -25,7 +25,7 @@ export interface JournalEvents {
   service_start: {
     chrome: { version: string | null; options: string[] | null; extensions: string[] | null };
     selfCheck: { ok: boolean; problems: string[] };
-    policy: { version: string; homeOperator: string; accounts: { account: string; site: string; createdAt: string | null }[] };
+    policy: { version: string; homeRouter: string | null; accounts: { account: string; site: string; createdAt: string | null }[] };
   };
   manual_start: { reason: string };
   manual_end: { reason: string };
@@ -39,7 +39,7 @@ export interface JournalEvents {
     priority: number;
     plannedAt: string;
     jitterMs: number;
-    network: { operator: string; ip: string };
+    network: { router: string };
     sale?: string;
     object?: string;
   };

@@ -4,7 +4,7 @@
   "listen": { "host": "127.0.0.1", "port": 4020 },
   "dataDir": "./.data/service",
   "chrome": { "executable": "/path/to/chromium", "profileDir": "./.data/profile" },
-  "homeOperator": "simulated",
+  "homeRouter": "02:00:00:00:00:01",
   "sites": {
     "trocai": {
       "simulated": true,

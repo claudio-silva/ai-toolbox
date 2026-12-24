@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Denial, Verdict } from './classify.ts';
+import type { StopReason } from './errors.ts';
 import type { ChallengeType, Mode } from './journal.ts';
 import { isLocalHost } from './hosts.ts';
 import { linkUrl, type DomNode, type Page, type PageNode } from './page/model.ts';
@@ -20,9 +21,28 @@ export const originPattern = z
   .string()
   .refine((value) => parsePattern(value) !== null, 'must be an origin such as https://example.com, https://*.example.com, or http://localhost:*');
 
+/** Sites that somebody allowed for a purpose and for a time. */
+export interface AllowedSite {
+  name: string;
+  purpose: string;
+  /** Exact origins. */
+  origins: string[];
+  until: string;
+}
+export interface AllowedSites {
+  /** Those in force now. */
+  sites: AllowedSite[];
+  ended: AllowedSite[];
+  /** Why none could be read. */
+  problem: string | null;
+}
+
 export const generalSchema = z.strictObject({
-  /** `*` is any site. An explicit list is required next to strict sites, or when listening beyond this machine. */
-  origins: z.union([z.literal('*'), z.array(originPattern).min(1)]),
+  /**
+   * `*` is any site. An explicit list is required next to strict sites, or when listening beyond this machine. A
+   * function gives the sites allowed at the moment, and is asked about every address, so that an end applies at once.
+   */
+  origins: z.union([z.literal('*'), z.array(originPattern).min(1), z.custom<() => AllowedSites>((value) => typeof value === 'function')]),
   except: z.array(originPattern).default([]),
   /** Filled in by the configuration with the origins of every strict site, which this policy never reaches. */
   strict: z.array(z.string()).default([]),
@@ -91,22 +111,66 @@ function webAddress(address: string): URL | null {
   return url && /^https?:$/.test(url.protocol) ? url : null;
 }
 
+/** The origin in whose name a page acts, also when a site made its address, or null when the address alone does not tell. */
+export const webOrigin = (address: string): string | null => webAddress(address.replace(/^blob:/, ''))?.origin ?? null;
+
+export interface OutOfReach {
+  reason: Extract<StopReason, 'forbidden' | 'site_not_allowed'>;
+  detail: string;
+}
+
+const forbidden = (detail: string): OutOfReach => ({ reason: 'forbidden', detail });
+
 /** Why an address is out of reach, or null when it can be used. */
-export function whyNot(general: General, address: string): string | null {
+export function whyNot(general: General, address: string): OutOfReach | null {
   const url = webAddress(address);
-  if (!url) return 'only http and https addresses can be opened';
-  if (isStrict(general.strict, url)) return `${url.origin} belongs to a site with the strict policy, which the general policy never reaches`;
-  if (controlsChrome(general, url)) return `${url.origin} controls the browser itself`;
-  if (isExcluded(general, url)) return `${url.origin} is excluded by the configuration of the service`;
-  if (general.origins !== '*' && !general.origins.some((pattern) => matches(pattern, url))) return `${url.origin} is not in the list of sites allowed by the configuration of the service`;
-  return null;
+  if (!url) return forbidden('only http and https addresses can be opened');
+  if (isStrict(general.strict, url)) return forbidden(`${url.origin} belongs to a site with the strict policy, which the general policy never reaches`);
+  if (controlsChrome(general, url)) return forbidden(`${url.origin} controls the browser itself`);
+  if (isExcluded(general, url)) return forbidden(`${url.origin} is excluded by the configuration of the service`);
+  const { origins } = general;
+  if (origins === '*') return null;
+  const includes = (patterns: readonly string[]) => patterns.some((pattern) => matches(pattern, url));
+  if (typeof origins !== 'function') return includes(origins) ? null : forbidden(`${url.origin} is not in the list of sites allowed by the configuration of the service`);
+  const { sites, ended, problem } = origins();
+  if (sites.some((site) => includes(site.origins))) return null;
+  const last = ended.find((site) => includes(site.origins));
+  const why = problem ?? (last ? `it was allowed for ${last.name}, until ${last.until}` : 'it is not in the list of allowed sites');
+  return { reason: 'site_not_allowed', detail: `the user has not allowed ${url.origin}: ${why}` };
+}
+
+/** Why no address at all can be reached, or null when some can. */
+export function whyNothing({ origins }: General): string | null {
+  if (typeof origins !== 'function') return null;
+  const { sites, problem } = origins();
+  return sites.length > 0 ? null : (problem ?? 'the user has not allowed any site, or the time of all of them has ended');
 }
 
 export const reaches = (general: General, address: string): boolean => whyNot(general, address) === null;
 
+/** Whether an address was allowed until a time that has passed, as far as the list still tells. */
+export function hasEnded({ origins }: General, address: string): boolean {
+  const url = webAddress(address);
+  return url !== null && typeof origins === 'function' && origins().ended.some((site) => site.origins.some((pattern) => matches(pattern, url)));
+}
+
 /** The patterns that would name a strict site, which is a mistake of whoever wrote them. */
 export function conflicts({ origins }: General, strict: readonly string[]): string[] {
-  return origins === '*' ? [] : origins.filter((pattern) => strict.some((origin) => matches(pattern, new URL(origin)) && !parsePattern(pattern)!.subdomains));
+  return !Array.isArray(origins) ? [] : origins.filter((pattern) => strict.some((origin) => matches(pattern, new URL(origin)) && !parsePattern(pattern)!.subdomains));
+}
+
+const isUnder = (host: string, other: string) => host === other || host.endsWith(`.${other}`);
+/**
+ * The patterns above or under the domain of a strict site, whose pages may share its sign-in. A pattern with `*` is
+ * above a site if it covers its siblings. A sibling that is named exactly is not found, since only the
+ * public suffix list tells it from a site of somebody else.
+ */
+export function sharingDomain({ origins }: General, strict: readonly string[]): string[] {
+  const bases = strict.map((origin) => hostOf(new URL(origin)).replace(/^www\./, ''));
+  return !Array.isArray(origins) ? [] : origins.filter((pattern) => bases.some((base) => {
+    const host = parsePattern(pattern)!.host.replace(/^www\./, '');
+    return isUnder(base, host) || isUnder(host, base);
+  }));
 }
 
 /** Whether anything has to be stopped before it leaves the browser. */
@@ -145,7 +209,7 @@ export function classifyGeneral(general: General, mode: Mode, page: Page, node: 
     if (!URL.canParse(address)) return { reason: 'unsupported', criterion: 'policy', detail: `${label} has an address that is not valid` };
     if (!/^https?:/.test(address)) return { reason: 'unsupported', criterion: 'policy', detail: `${label} opens another program (${address.split(':', 1)[0]}:)` };
     const denied = whyNot(general, address);
-    if (denied !== null) return { reason: 'forbidden', criterion: 'policy', detail: `${label} leads out: ${denied}` };
+    if (denied !== null) return { reason: denied.reason, criterion: 'policy', detail: `${label} leads out: ${denied.detail}` };
     const stays = address.includes('#') && address.split('#', 1)[0] === (control?.document.url ?? page.url).split('#', 1)[0];
     return { opensPage: !stays, submits: null, href: address, newWindow: opensTab(target) };
   }
@@ -154,7 +218,7 @@ export function classifyGeneral(general: General, mode: Mode, page: Page, node: 
   if (submits) {
     if (submits.opensTab) return { reason: 'unsupported', criterion: 'policy', detail: `${label} sends a form to another window` };
     const denied = whyNot(general, submits.action);
-    if (denied !== null && /^https?:/.test(submits.action)) return { reason: 'forbidden', criterion: 'policy', detail: `${label} sends a form out: ${denied}` };
+    if (denied !== null && /^https?:/.test(submits.action)) return { reason: denied.reason, criterion: 'policy', detail: `${label} sends a form out: ${denied.detail}` };
   }
   return { opensPage: false, submits };
 }

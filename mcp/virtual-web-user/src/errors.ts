@@ -18,6 +18,8 @@ export type StopReason =
   | 'stale_epoch'
   | 'session_expired'
   | 'forbidden'
+  /** Only the owner of the machine can allow it. */
+  | 'site_not_allowed'
   | 'unclassified';
 
 export interface StopInfo {

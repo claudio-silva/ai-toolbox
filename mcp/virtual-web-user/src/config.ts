@@ -1,7 +1,13 @@
 import { BlockList, isIP } from 'node:net';
 import { z } from 'zod';
-import { conflicts, generalSchema } from './general.ts';
+import { conflicts, generalSchema, sharingDomain } from './general.ts';
 import { isAriaRole } from './page/roles.ts';
+
+/** As Windows, or most routers, write it. */
+export const macAddress = z
+  .string()
+  .regex(/^[\da-f]{2}([:-][\da-f]{2}){5}$/i, 'must be a MAC address such as 02:00:00:00:00:01')
+  .transform((value) => value.toLowerCase().replaceAll('-', ':'));
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9_.-]*$/i);
 const mode = z.enum(['read', 'write', 'withdraw']);
@@ -32,11 +38,24 @@ const writeLimits = z.strictObject({
   /** At most one for the same object in this many hours. */
   objectIntervalHours: z.number().positive().optional(),
   /** Also spends the limits of these kinds. */
-  countsAs: z.array(id).default([]),
+  countsAs: z.array(id).optional(),
   /** The write answers something received at a known instant, and may not follow it sooner than this. */
   minReplyDelayMs: z.int().positive().optional(),
 });
-export type WriteLimits = z.output<typeof writeLimits>;
+export type WriteLimits = z.output<typeof writeLimits> & { countsAs: string[] };
+
+const WRITES: Record<string, z.output<typeof writeLimits>> = {
+  publish: { perDay: 3, perDayNewAccount: 1 },
+  edit: { perDay: 4 },
+  price: { objectIntervalHours: 48, countsAs: ['edit'] },
+  message: { perHour: 6, perDay: 20, minReplyDelayMs: 120_000 },
+  withdraw: { countsAs: ['edit'] },
+};
+/** Each field replaces only its own default, so that to set one limit never removes another. */
+function withDefaultLimits(given: Record<string, z.output<typeof writeLimits>>): Record<string, WriteLimits> {
+  const kinds = [...new Set([...Object.keys(WRITES), ...Object.keys(given)])];
+  return Object.fromEntries(kinds.map((kind) => [kind, { countsAs: [], ...WRITES[kind], ...given[kind] }]));
+}
 
 /** The limits of strict sites. The defaults are deliberately low; changing them is a decision of the user. */
 export const policySchema = z
@@ -66,13 +85,7 @@ export const policySchema = z
       })
       .prefault({}),
     newAccountDays: z.int().nonnegative().default(7),
-    writes: z.record(id, writeLimits).prefault({
-      publish: { perDay: 3, perDayNewAccount: 1 },
-      edit: { perDay: 4 },
-      price: { objectIntervalHours: 48, countsAs: ['edit'] },
-      message: { perHour: 6, perDay: 20, minReplyDelayMs: 120_000 },
-      withdraw: { countsAs: ['edit'] },
-    }),
+    writes: z.record(id, writeLimits).prefault({}).transform(withDefaultLimits),
     challenges: z
       .strictObject({
         pauseHours: z.number().positive().default(24),
@@ -81,8 +94,8 @@ export const policySchema = z
       })
       .prefault({}),
     startJitterMs: z.strictObject({ routine: range.default([5000, 90_000]), withdraw: range.default([1000, 10_000]) }).prefault({}),
-    /** How long to wait for the answer about the network, after which it counts as unknown. */
-    networkMs: z.strictObject({ routine: z.int().positive().default(15_000), withdraw: z.int().positive().default(5000) }).prefault({}),
+    /** How long to wait for the answer about the router, after which it counts as unknown. */
+    networkMs: z.strictObject({ routine: z.int().positive().default(15_000), withdraw: z.int().positive().default(10_000) }).prefault({}),
     leaseMs: z.int().positive().default(120_000),
     queueMs: z.int().positive().default(1_800_000),
     /** The user counts as away after this long without touching the mouse or the keyboard, and only then do sessions start. */
@@ -328,8 +341,8 @@ export const configSchema = z
     /** Where the input comes from: the DevTools Protocol, or the mouse and the keyboard of Windows, which the user shares and strict sites need. */
     input: z.enum(['cdp', 'windows']).default('cdp'),
     policy: policySchema.prefault({}),
-    /** The internet operator from which sessions are allowed. */
-    homeOperator: z.string().min(1),
+    /** The MAC address of the router through which sessions of real strict sites are allowed. */
+    homeRouter: macAddress.optional(),
     sites: z.record(id, site),
     accounts: z.record(id, z.strictObject({ site: id, createdAt: z.iso.date().optional() })),
     clients: z.record(
@@ -358,6 +371,7 @@ export const configSchema = z
         context.addIssue(`${name}: next to strict sites, or listening beyond this machine, the general policy needs an explicit list of origins`);
       }
       for (const pattern of conflicts(general, strict.flatMap(({ origins }) => origins))) context.addIssue(`${name}: ${pattern} is a strict site, which the general policy cannot reach`);
+      for (const pattern of sharingDomain(general, strict.flatMap(({ simulated: isSimulated, origins }) => (isSimulated ? [] : origins)))) context.addIssue(`${name}: ${pattern} is in the same domain as a strict site, and may share its sign-in, so the general policy cannot reach it`);
     }
     if ('testFlags' in config.chrome && config.chrome.testFlags.length > 0 && !simulated) {
       context.addIssue('chrome.testFlags are only allowed when every site is simulated');
@@ -385,9 +399,6 @@ export const configSchema = z
       for (const account of client.accounts) if (!config.accounts[account]) context.addIssue(`client ${name} refers to the unknown account ${account}`);
     }
     for (const [name, value] of Object.entries(config.sites)) {
-      for (const operation of OPERATIONS) {
-        if (value.operations?.[operation] && !config.policy.writes[operation]) context.addIssue(`${name}: the policy has no limits for ${operation}`);
-      }
       for (const operation of ['publish', 'edit'] as const) {
         for (const [key, { as, spends }] of Object.entries(value.operations?.[operation]?.form.fields ?? {})) {
           if (as === 'decimal' && spends === undefined) context.addIssue(`${name}: ${operation}.${key} is an amount, and needs spends to have limits`);

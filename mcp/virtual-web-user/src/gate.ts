@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { between, type Clock, type Random } from './clock.ts';
 import type { Config } from './config.ts';
+import { AgentPages, type TargetInfo } from './chrome/agent-pages.ts';
 import { CdpInput, type InputChannel } from './chrome/cdp-input.ts';
 import { ConnectionLost, NoAnswer, type Connection } from './chrome/connection.ts';
 import { Fence } from './chrome/fence.ts';
@@ -51,13 +52,6 @@ export interface ActionReport {
   logged?: boolean;
 }
 
-interface TargetInfo {
-  targetId: string;
-  type: string;
-  url: string;
-  openerId?: string;
-}
-
 const PREPARATION: ReadonlySet<ActionType> = new Set(['fill', 'choose', 'check', 'upload', 'drag']);
 
 /**
@@ -88,6 +82,9 @@ export class Gate {
   private halted = new AbortController();
   /** The tabs that this connection opened, with the address at which the last session left each one. The others are the user's. */
   private readonly own = new Map<string, string | null>();
+
+  private readonly agentPages = new AgentPages();
+  private closing = false;
 
   constructor(parts: { config: Config; clock: Clock; random: Random; journal: Journal; governor: Governor; store: Store; mark: number; input?: InputFactory | undefined }) {
     this.config = parts.config;
@@ -167,10 +164,11 @@ export class Gate {
     const { connection, options, extensions } = this.chrome!;
     this.silent = false;
     this.halted = new AbortController();
-    const fence = new Fence(connection);
+    const fence = new Fence(connection, this.agentPages);
     this.fence = fence;
     connection.listen('', (method, params) => {
       fence.receive(method, params);
+      if (this.connected && !this.halted.signal.aborted) this.agentPages.receive(method, params);
       if (method === 'Browser.downloadWillBegin') this.session?.refusedDownloads.push(`${quoted(String(params.suggestedFilename), 100)}, from ${shownUrl(String(params.url))}`);
       if (method === 'Target.targetDestroyed' && this.tab?.targetId === params.targetId) this.tab?.lose();
       const { targetInfo } = params as { targetInfo?: TargetInfo };
@@ -179,6 +177,7 @@ export class Gate {
       this.own.set(targetInfo.targetId, null);
       if (this.session?.site.general) this.noteFree(targetInfo.targetId);
     });
+    this.agentPages.takeBack(await this.pages());
     await connection.send('Target.setDiscoverTargets', { discover: true });
     await connection.send('Browser.setDownloadBehavior', { behavior: 'deny', eventsEnabled: true });
     await fence.raise(this.policies);
@@ -278,6 +277,7 @@ export class Gate {
     const { targetId } = await session.grant.race(connection.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' }));
     this.own.clear();
     this.own.set(targetId, null);
+    if (general) this.agentPages.add(targetId, general);
     this.tab = await session.grant.race(Tab.attach(connection, targetId, this.clock));
     this.session = session;
     this.tab.mayRead = () => session.grant.check();
@@ -301,6 +301,31 @@ export class Gate {
     } else await tab?.dismissDialog().catch(() => {});
     const pages = await this.pages().catch(() => []);
     for (const { targetId, url } of pages) if (this.own.has(targetId)) this.own.set(targetId, url);
+  }
+
+  /** Closes every page of the agents whose site is no longer allowed, which could otherwise go on by itself, and ends the session of the current one. */
+  enforce(): void {
+    if (!this.connected || this.halted.signal.aborted) return;
+    const late = this.agentPages.late();
+    if (late.size === 0) return;
+    const denied = this.tab && late.get(this.tab.targetId);
+    if (denied) this.session?.grant.stop(denied.reason, denied.detail);
+    if (this.closing) return;
+    this.closing = true;
+    // One that did not close is still there the next time.
+    void this.closePages([...late.keys()]).catch(() => {}).finally(() => {
+      this.closing = false;
+    });
+  }
+
+  /** Without its last tab, Chrome would end, and with it the sign-ins that last until then. */
+  private async closePages(targets: readonly string[]): Promise<void> {
+    const connection = this.requireConnection();
+    if ((await this.pages()).every(({ targetId }) => targets.includes(targetId))) {
+      const { targetId } = await connection.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' });
+      this.own.set(targetId, 'about:blank');
+    }
+    await Promise.allSettled(targets.map((targetId) => connection.send('Target.closeTarget', { targetId })));
   }
 
   // Reading
@@ -597,7 +622,7 @@ export class Gate {
     if (general) {
       const address = url.startsWith('chrome-error:') ? this.fence!.stopped : url;
       const denied = address === null ? null : whyNot(general, address);
-      return new StopError('left_site', denied ?? 'the page did not open: no answer from its address, or it is not a page');
+      return new StopError(denied?.reason === 'site_not_allowed' ? denied.reason : 'left_site', denied?.detail ?? 'the page did not open: no answer from its address, or it is not a page');
     }
     return new StopError('left_site', url.startsWith('chrome-error:') ? 'the page did not open' : `the page left the site for ${publicUrl(url)}`);
   }

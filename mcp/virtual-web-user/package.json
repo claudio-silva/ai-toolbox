@@ -1,6 +1,6 @@
 {
   "name": "virtual-web-user",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A real Chrome for AI agents, driven like a person would, over MCP and HTTP",
   "license": "Apache-2.0",
   "private": true,

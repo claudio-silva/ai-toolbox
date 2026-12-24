@@ -2,7 +2,8 @@
 
 An [MCP](https://modelcontextprotocol.io) server that gives AI agents a real Google Chrome, operated through mouse and keyboard input rather than through scripts injected into the page. An agent describes several steps in one call, with the result it expects, and receives a compact account of what happened.
 
-- **No configuration.** The first call starts a local service and a Chrome with an empty profile of its own. Your everyday browser is not touched.
+- **Closed by default.** Agents can open only [the sites that you allow](#allowing-sites), each for a stated purpose and until a date. A new installation allows none.
+- **Little to configure.** The first call starts a local service, and the first session starts a Chrome with an empty profile of its own. Your everyday browser is not touched.
 - **Shared by all your agents.** Every agent on the machine uses the same service and the same Chrome, one session at a time, through a queue. An agent cannot see or use the session of another.
 - **Few calls, few tokens.** One call can open a page, fill in a form, submit it, and check the outcome. Pages are returned as short outlines instead of HTML.
 - **Verified results.** Any action can carry an expectation, and a run stops at the first step that fails, with the reason.
@@ -38,9 +39,64 @@ To configure an agent without `aitools`, download [`dist/virtual-web-user.cjs`](
 }
 ```
 
+### Upgrading from a version before 0.3.0
+
+Earlier versions could open any address. After the upgrade, the local service opens none until you [allow it](#allowing-sites).
+
+- **A pause remains in force.** Only `resume` ends it.
+- **An older service that is still running** is replaced when the updated program is next used, provided that nobody is using it. If it is paused, or an agent has a session in it, the updated program sends nothing to it, and every call returns an error that says so. Run `stop`, which closes its Chrome, and then `resume` if the service was paused.
+- **Update every copy of the program.** An older copy, installed for another agent for example, does not read the list of allowed sites and can start a service that opens any address.
+
+## Allowing sites
+
+The local service opens a site only while an entry of yours allows it. Each entry has a name for the project or plan, a purpose, a list of origins, and an end:
+
+```sh
+node ~/.local/share/aitools/mcp/virtual-web-user/virtual-web-user.cjs allow shop-redesign \
+  --purpose "Check the new checkout pages" \
+  --origin https://staging.shop.example --origin http://localhost:3000 \
+  --until 2027-01-31
+```
+
+| Command | Effect |
+| --- | --- |
+| `allow <name>` | Adds an entry, or replaces the whole entry with that name. All the options are required. |
+| `allowed` | Lists the entries, including those that have ended. |
+| `disallow <name>` | Removes an entry. |
+
+The entries are in `allowed-sites.json`, in the [data folder](#data-and-privacy), which you can also edit:
+
+```json
+{
+  "shop-redesign": {
+    "purpose": "Check the new checkout pages",
+    "origins": ["https://staging.shop.example", "http://localhost:3000"],
+    "until": "2027-01-31"
+  }
+}
+```
+
+- **Origins are exact.** Each one has a scheme, a host, and a port if it is not the usual one. Neither `*` nor a path is accepted, so a site that also uses `www` or a separate address for signing in needs an origin for each.
+- **The end** is a date, which includes that whole day in the time zone of the machine, or an instant such as `2027-01-31T18:00:00Z`.
+- **Changes apply at once,** without restarting anything. When an entry ends or is removed, every page that agents opened there is closed within about a second, with the windows that those pages opened, and a session on one of them ends. During a pause, this happens when the agents have the browser again. Your own tabs are not closed: those that you opened by hand, and those that you took to a site that is not in the list during a pause. A window that you open from a page of an agent, outside a pause, counts as opened by that page.
+- **A file that is not valid allows nothing.** The error identifies the problem, and `allow` does not overwrite the file.
+
+When an address is not allowed, the agent receives the reason `site_not_allowed` and the instruction to ask you, and not to look for another way. Chrome is not started for a request made while no site is allowed.
+
+### What this protects, and what it does not
+
+The list prevents accidents, such as an agent that opens a site which is not part of its work. It is not a protection against a hostile agent:
+
+- **An agent with a shell can change the list.** It runs as your user, so it can edit the file or run `allow`, and it can also start another browser. The tools of this server cannot change the list.
+- **Projects are not separated from each other.** The local agents share one key, so every entry applies to all of them. The name and the purpose are a record for you, and the service does not verify which project an agent works on. All of them also share the cookies and the sign-ins of one Chrome profile. For a real separation, run [a service with a configuration file](#a-browser-on-another-machine) for each project, with its own `dataDir`, port, and keys, under another system user if the agents have a shell.
+- **An allowed page can load content from other origins;** see [Limitations](#limitations).
+- **You are not limited.** After `pause`, you can open any address in the Chrome window.
+
+The list applies only to the local service. With `serve --config`, the [configuration file](#configuration-reference) determines the sites, and entries there have no end date.
+
 ## Use
 
-Ask your agent for something that needs a browser: "Open https://example.com and summarise the page". The tool descriptions contain what the agent needs, so no further instructions are required.
+[Allow the site](#allowing-sites), and then ask your agent for something that needs a browser: "Open https://example.com and summarise the page". The tool descriptions contain what the agent needs, so no further instructions are required.
 
 | Tool | Purpose |
 | --- | --- |
@@ -172,14 +228,51 @@ The service has these requirements:
 | `chrome.connection` | How the service controls Chrome: `port` or `pipe`; see [Machines shared with others](#machines-shared-with-others) | `port` |
 | `chrome.headless` | Runs Chrome without a window | only without a display |
 | `chrome.flags` | Additional command-line options for Chrome | none |
+| `sites.<name>.policy` | `general`, or `strict` for [a site with declared actions](#sites-with-the-strict-policy), which has other fields | `general` |
 | `sites.<name>.origins` | `"*"` for any site, or a list such as `https://example.com`, `https://*.example.com`, and `http://localhost:*` | required |
 | `sites.<name>.except` | Origins that are not reachable, not even for the content of an allowed page; see [Limitations](#limitations) | none |
 | `sites.<name>.maxMinutes` | Longest duration of a session | `60` |
-| `clients.<name>.sites` | Sites that the client may use | all |
-| `clients.<name>.uploadDir` | Folder with the files that the client may upload | `uploads/<client>` in `dataDir` |
+| `clients.<name>.sites` | Sites that the client may use | all; required when a site is strict |
+| `clients.<name>.uploadDir` | Folder with the files that the client may upload. It cannot contain `dataDir` or be inside it, except in its `uploads` folder; symbolic links are resolved first | `uploads/<client>` in `dataDir` |
 | `clients.<name>.manual` | Allows the client to use `pause` and `resume` | `false` |
+| `strict.enabled` | Accepts sites with the `strict` policy | `false` |
+| `strict.homeRouter` | The MAC address of the router through which strict sites may be used, as printed by `virtual-web-user home-router` | required with a real strict site |
+| `strict.limits` | Limits of strict sites, in the place of the default ones | see [DEVELOPING.md](DEVELOPING.md#the-strict-policy) |
 
 A site here is a rule about which addresses are reachable. It is not a separate identity: all the sites of a service share one Chrome profile, and therefore its cookies and sign-ins. To separate identities, run a service for each one, with a different `dataDir` and port.
+
+### Sites with the strict policy
+
+> **This policy has never been tried on a real site.** It was tested only against the simulated marketplace of this project. The check of the router that it depends on has not been run on Windows either.
+
+With the `strict` policy, an agent can only read and navigate, within what you declare. To publish, edit, withdraw, or send a message, it needs an authorisation for exactly that action, signed by an application of yours. The service refuses to start with a strict site unless you enable the policy:
+
+```json
+{
+  "input": "windows",
+  "strict": { "enabled": true, "homeRouter": "02:00:00:00:00:01" },
+  "sites": {
+    "market": {
+      "policy": "strict",
+      "origins": ["https://market.example"],
+      "createdAt": "2026-01-15",
+      "entries": { "home": "/", "my-listings": "/my-listings" },
+      "navigable": ["/", "/my-listings", "/listings/{object}"],
+      "rules": [{ "role": "button", "name": "Next page", "class": "navigation", "opensPage": true }],
+      "challenges": [{ "type": "login", "page": "/login" }]
+    }
+  },
+  "clients": { "seller": { "sites": ["market"] } }
+}
+```
+
+- **Declarations.** The site takes the fields `entries`, `navigable`, `rules`, `challenges`, `operations`, `excludedPaths`, `ignoredFrames`, and `readingMotion`. What is not declared is refused. `sites.trocai` in [`examples/fake-market.json`](examples/fake-market.json) is a complete example, and [DEVELOPING.md](DEVELOPING.md#the-strict-policy) explains the operations.
+- **`createdAt`** is the date on which the account was created. New accounts have lower limits, and an account without a date counts as new.
+- **What a real strict site requires.** `"input": "windows"`, `strict.homeRouter`, no additional options in `chrome.flags`, an explicit list of sites for every client, and an explicit list of origins for every general site. That list cannot contain the domain of the strict site, a domain above or under it, or a pattern such as `https://*.market.example` that covers its siblings, because those pages may share its sign-in. Any unknown field, contradiction, or missing part prevents the service from starting, and the error identifies it.
+- **Siblings listed exactly are not detected.** With the strict site at `https://pt.market.example`, the service accepts a general site at `https://es.market.example`, because it has no list of public suffixes to establish that both belong to the same owner. If the two share a sign-in, do not list the second one: an agent could act there on the same account without an authorisation.
+- **The router of your home.** Run `home-router` on the Windows machine, at home and without a VPN, and copy the line that it prints to `strict`. A session of a real strict site starts only if the default route, and every route that a VPN uses in its place, goes through that router. A VPN or a Tailscale exit node therefore refuses the session, while Tailscale by itself does not. What cannot be established is refused. A positive answer is reused for up to three minutes, unless the table of routes changes. The check uses only the local network, so it does not detect a VPN or a backup connection in the router, a proxy in the settings of Windows, or a VPN that works without routes.
+- **Signing.** `authorization-secrets.json`, in the data folder, contains a secret for each client with a strict site. Give it to the application that approves the actions, and never to an agent. An agent with a shell and the same system user can read that file, as well as the rest of the folder, and could then authorise itself.
+- **Trying it.** With `"simulated": true`, a strict site works without the input of Windows and without the check of the connection. Its origins can be at `localhost`, at a loopback address, or at a Tailscale address or `*.ts.net` name, which may be another machine. Any other address is refused.
 
 ## Data and privacy
 
@@ -187,6 +280,8 @@ Everything stays on the machine that runs the service. The data folder is `~/.lo
 
 - `chrome-profile`: the Chrome profile, including its cookies and sign-ins;
 - `keys.json`: the key of each client;
+- `authorization-secrets.json`: only with [strict sites](#sites-with-the-strict-policy), the secrets that sign authorisations;
+- `allowed-sites.json`: the sites that you allow;
 - `data`: the log of actions, with the addresses that were visited, which is not trimmed, and the results of runs, which are kept for 90 days;
 - `uploads`: the files available for upload.
 
@@ -214,7 +309,7 @@ With `port`, agents cannot open the address of that port in the browser.
 
 ## Limitations
 
-- **An agent can act with your sign-ins.** Within the sites that you allow, nothing asks for confirmation before a purchase, a message, or a deletion. Restrict the sites, or do not sign in to accounts that matter. By default, any address is reachable, including those of your local network.
+- **An agent can act with your sign-ins.** Within the sites that you allow, nothing asks for confirmation before a purchase, a message, or a deletion. Allow only the sites that the work needs, or do not sign in to accounts that matter. In a configuration file, `"*"` makes any address reachable, including those of your local network.
 - **Pages can try to mislead an agent.** The tools describe page content as data rather than instructions, but this does not prevent every attempt.
 - **Sites can detect the automation.** With the default connection, Chrome itself reports `navigator.webdriver` as `false`, as it does for any Chrome that was started with a fixed debugging port; with `pipe`, it reports `true`. The service does not change what Chrome reports, and disguises nothing. Sites can recognise the automation by other means: for example, input that arrives through the DevTools Protocol may be distinguishable from a physical mouse, and a character that the keyboard layout lacks arrives without a key. Some sites will refuse the browser. Respect their terms of use.
 - **Verification challenges are not solved.** When a known one appears, including those that pass by themselves, the session ends and the agent has to ask for your help.
@@ -226,10 +321,10 @@ With `port`, agents cannot open the address of that port in the browser.
 - **Date and time fields cannot be filled in.** `fill` refuses the native fields of the types `date`, `time`, `datetime-local`, `month`, and `week`, because the keys that they accept depend on the language of Chrome.
 - **Some rich text editors do not support line breaks here.** The step can stop with `expect_failed` although the editor shows the right text. This was seen in Quill 2 with any line break, in CodeMirror 6 and Slate with blank lines, and in any `contenteditable` element when the text ends with a line break.
 - **A site that sends the text on Shift+Enter but leaves it in the field cannot be detected.** The run continues, and part of the text may have been sent.
-- **Origin lists limit where the browser goes, not everything a page loads.** With a list in `origins`, an allowed page can still load images, scripts, and frames from other origins, as most sites need to. An origin in `except` receives no request that Chrome submits to this check, which excludes WebSockets and connections opened in advance. When a restriction exists, the preloading of pages is turned off in the profile, because it also avoids the check. Excluding `localhost` excludes the other loopback names, but not the network addresses or the DNS names of the same machine, which have to be listed too.
+- **Origin lists limit where the browser goes, not everything a page loads.** With a list of origins, an allowed page can still load images, scripts, and frames from other origins, as most sites need to. An origin in `except` receives no request that Chrome submits to this check, which excludes WebSockets and connections opened in advance. When a restriction exists, the preloading of pages is turned off in the profile, because it also avoids the check. Excluding `localhost` excludes the other loopback names, but not the network addresses or the DNS names of the same machine, which have to be listed too.
 - **Files cannot be sent to a remote service.** They must already be in the client's folder on that machine.
 - **Not tried on real accounts.** Tests use local pages and a simulated site.
-- **The `strict` policy is not available yet.** It is intended for sites where actions need to be declared in advance and authorised, and the service refuses a configuration that requests it.
+- **The `strict` policy has never been tried on a real site.** See [Sites with the strict policy](#sites-with-the-strict-policy).
 
 ### Platforms
 

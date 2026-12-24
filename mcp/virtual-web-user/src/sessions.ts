@@ -2,6 +2,7 @@ import { between, type Clock, type Random } from './clock.ts';
 import type { Config } from './config.ts';
 import { StopError, type StopReason } from './errors.ts';
 import type { Gate } from './gate.ts';
+import { whyNothing } from './general.ts';
 import type { Governor, Refusal } from './governor.ts';
 import { Grant } from './grant.ts';
 import type { Journal, JournalEvents, Mode } from './journal.ts';
@@ -27,10 +28,11 @@ export interface SessionRequest {
 }
 
 export interface Network {
-  operator: string;
-  ip: string;
+  /** The MAC address of the router. */
+  router: string;
 }
-/** Tells through which operator the machine reaches the internet, or null when it cannot. The signal says that nobody waits for the answer any more. */
+export const NOT_CHECKED: Network = { router: 'not-checked' };
+/** Tells through which router the machine reaches the internet, or null when it cannot. The signal says that nobody waits for the answer any more. */
 export type NetworkProbe = (signal: AbortSignal) => Promise<Network | null>;
 
 /**
@@ -148,12 +150,14 @@ export class Sessions {
   async request(request: SessionRequest, signal?: AbortSignal): Promise<Session> {
     const { policy } = this.config;
     if (this.manual !== null && this.manual !== 'user_active') throw this.refuseManual();
+    const { general } = this.config.sites[request.site]!;
+    const nothing = general ? whyNothing(general) : null;
+    if (nothing !== null) throw this.refuse('site_not_allowed', 'policy', nothing);
     const now = this.journal.now();
     const refusal = this.governor.refuseSession(request, now, { real: this.clock.now(), queued: true });
     if (refusal) throw this.refuseBy(refusal);
 
     const { promise, resolve, reject } = Promise.withResolvers<Session>();
-    const { general } = this.config.sites[request.site]!;
     const jitterMs = general ? 0 : Math.round(between(this.random, request.mode === 'withdraw' ? policy.startJitterMs.withdraw : policy.startJitterMs.routine));
     this.order += 1;
     const waiting: Waiting = {
@@ -487,9 +491,10 @@ export class Sessions {
     this.checkEpoch(request.epoch, request.account);
     const site = config.sites[request.site]!;
     if (!this.gate.accepts(site)) throw this.refuse('forbidden', 'input-driver', 'this site only accepts the input of Windows');
-    const network = await this.askNetwork(request.mode, signal);
+    // Only strict sites depend on the connection.
+    const network = site.general ? NOT_CHECKED : await this.askNetwork(request.mode, signal);
     signal.throwIfAborted();
-    if (!network || network.operator !== config.homeOperator) throw this.refuse('forbidden', 'network', 'the internet connection is not the one of the home, or could not be confirmed');
+    if (!network || (network !== NOT_CHECKED && network.router !== config.homeRouter)) throw this.refuse('forbidden', 'network', 'the internet connection does not go only through the router of the home, as with a VPN or an exit node, or this could not be confirmed');
     const { obstacle } = this.gate;
     if (obstacle) throw this.refuse('moved', 'screen', obstacle);
     const isNew = !this.gate.connected;
@@ -586,7 +591,7 @@ export class Sessions {
 export function policyFacts(config: Config) {
   return {
     version: config.version,
-    homeOperator: config.homeOperator,
+    homeRouter: config.homeRouter ?? null,
     accounts: Object.entries(config.accounts).map(([account, { site, createdAt }]) => ({ account, site, createdAt: createdAt ?? null })),
   };
 }

@@ -202,7 +202,7 @@ describe('work waits for the user to be away', () => {
     await asked.promise;
     source.emit();
     source.held = true;
-    answer.resolve({ operator: 'simulated', ip: '127.0.0.1' });
+    answer.resolve({ router: '02:00:00:00:00:01' });
     await s.until(() => s.service.sessions.waiting.length === 1);
     s.clock.advance(6 * MINUTE);
     expect(await s.service.runs.result(CLIENT, waiting.run)).toMatchObject({ status: 'running' });

@@ -175,8 +175,8 @@ export class Executor {
     }
     if (site.general) {
       const address = addressFrom(to!, session.lastPage?.page.url ?? '');
-      const denied = address === null ? `${to} is not an address; use a whole one, such as https://example.com/page, or one relative to the current page` : whyNot(site.general, address);
-      if (denied !== null) throw this.gate.refuse(session, 'forbidden', 'policy', denied);
+      const denied = address === null ? { reason: 'forbidden' as const, detail: `${to} is not an address; use a whole one, such as https://example.com/page, or one relative to the current page` } : whyNot(site.general, address);
+      if (denied !== null) throw this.gate.refuse(session, denied.reason, 'policy', denied.detail);
       return this.controls.act('open', { opensPage: true, url: address!, origin: 'address' }, (hand) => hand.navigate(address!));
     }
     if (Object.hasOwn(site.entries, to!)) {

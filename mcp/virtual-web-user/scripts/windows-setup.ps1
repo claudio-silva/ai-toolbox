@@ -117,8 +117,10 @@ $parts = [ordered]@{
     Do    = {
       # conhost without a window, so that no console stays on the desktop.
       $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless `"$($node.Source)`" `"$Program`" serve --config `"$Config`"" -WorkingDirectory $Folder
-      $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-      $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+      # Over SSH, USERDOMAIN can be the name of the workgroup, which has no accounts.
+      $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+      $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+      $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
       # The usual priority of tasks is below the normal one. On a busy machine the watch of the user might then not start.
       $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Priority 4 -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
       Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings | Out-Null

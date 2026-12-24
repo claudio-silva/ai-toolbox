@@ -40,7 +40,7 @@ describe('what is sent to Chrome', () => {
   it('a real site gets nothing from this kind of input', async () => {
     const s = await t.start({
       site: { simulated: false },
-      options: { machine: { source: new SimulatedInputSource(), notice: new SimulatedNotice() }, probe: () => Promise.resolve({ operator: 'simulated', ip: '127.0.0.1' }) },
+      options: { machine: { source: new SimulatedInputSource(), notice: new SimulatedNotice() }, probe: () => Promise.resolve({ router: '02:00:00:00:00:01' }) },
     });
     t.wire.clear();
     expect(await s.run([{ open: 'home' }])).toMatchObject({ status: 'stopped', stoppedAt: { step: null, reason: 'forbidden', acted: false } });
@@ -52,8 +52,8 @@ describe('what is sent to Chrome', () => {
     await expect(t.start({ site: { simulated: false } })).rejects.toThrow(/what notices the user/);
   });
 
-  it('a session does not start through another operator', async () => {
-    const s = await t.start({ options: { probe: () => Promise.resolve({ operator: 'mobile', ip: '10.0.0.1' }) } });
+  it('a session does not start through another router', async () => {
+    const s = await t.start({ options: { probe: () => Promise.resolve({ router: '02:00:00:00:00:02' }) } });
     t.wire.clear();
     expect(await s.run([{ open: 'home' }])).toMatchObject({ stoppedAt: { step: null, reason: 'forbidden' } });
     expect([t.wire.sent, s.log('refusal').at(-1)!.criterion]).toEqual([[], 'network']);

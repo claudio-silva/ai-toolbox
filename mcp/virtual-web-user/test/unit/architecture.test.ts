@@ -31,7 +31,7 @@ describe('there is a single way to Chrome', () => {
   it('nothing else opens connections, starts programs or loads code by other means', () => {
     expect(using(/\bnew WebSocket\b|\bWebSocket\(/)).toEqual(['chrome/connection.ts']);
     expect(using(/\bfetch\(/)).toEqual(['chrome/launch.ts', 'local/connect.ts', 'mcp/adapter.ts', 'mcp/http.ts']);
-    expect(sources.filter(({ imports }) => imports.includes('node:child_process')).map(({ name }) => name)).toEqual(['chrome/launch.ts', 'local/connect.ts']);
+    expect(sources.filter(({ imports }) => imports.includes('node:child_process')).map(({ name }) => name)).toEqual(['home-router.ts', 'chrome/launch.ts', 'local/connect.ts']);
     // `chrome/launch.ts` only listens for a moment, to find a free port for Chrome.
     expect(using(/node:(net|http|https|http2|tls|dgram|worker_threads|vm|module)'/)).toEqual(['cli.ts', 'config.ts', 'hosts.ts', 'server.ts', 'chrome/launch.ts', 'windows/koffi.ts', 'windows/machine.ts', 'windows/thread.ts', 'windows/watch-thread.ts']);
     // The process that ends Chrome after the service is a program of its own, written there.

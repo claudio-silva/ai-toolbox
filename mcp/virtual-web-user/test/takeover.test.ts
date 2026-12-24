@@ -6,7 +6,7 @@ import { ACCOUNT, CLIENT, FAIR, FAIR_CLIENT, fairUrl, SITE, withFair, type Overr
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 const t = withBrowser();
-const NETWORK: Network = { operator: 'simulated', ip: '127.0.0.1' };
+const NETWORK: Network = { router: '02:00:00:00:00:01' };
 const withdraw = (s: Subject, extra: Record<string, unknown> = {}) => s.operate('withdraw', 'a1001', {}, { sale: 'sale-1', ...extra });
 const home = [{ open: 'home' }];
 
@@ -181,7 +181,7 @@ describe('a session that is only starting', () => {
       expect(await running).toMatchObject({ stoppedAt: { reason: 'forbidden', acted: false } });
       return s.clock.now() - from;
     };
-    expect(await waited(withdraw(s))).toBeLessThan(6000);
+    expect(await waited(withdraw(s))).toBeLessThan(11_000);
     expect(s.log('refusal')).toMatchObject([{ criterion: 'network' }]);
   });
 

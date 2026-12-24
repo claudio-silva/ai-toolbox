@@ -1,6 +1,8 @@
 import { parseArgs } from 'node:util';
 import { isMainThread } from 'node:worker_threads';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { readRoutes, routerOf } from './home-router.ts';
+import { allow, disallow, isOver, readEntries, type Entry } from './local/allowed-sites.ts';
 import { chromeInUse, connect, findLocal, remoteAddress, stopLocal } from './local/connect.ts';
 import { runService } from './local/run-service.ts';
 import { createAdapter } from './mcp/adapter.ts';
@@ -18,22 +20,62 @@ const HELP = `virtual-web-user ${VERSION}: a real Chrome for AI agents, driven l
   resume   Gives the browser back to the agents.
   status   What the service is doing.
   stop     Ends the service of this machine, and its Chrome.
+
+The service of this machine opens only the sites that you allow, for a purpose and for a time:
+
+  allow <name>      Adds an entry, or replaces the one with that name. Every option is needed.
+             --purpose <text>      what the project or plan needs them for
+             --origin <origin>     such as https://example.com; repeat it for each one
+             --until <date>        the last day, such as 2027-01-31
+  disallow <name>   Removes an entry.
+  allowed           Lists the entries.
+
+For strict sites, on Windows:
+
+  home-router       Prints the router to record in strict.homeRouter. Run it at home, without a VPN.
 `;
+
+/** Those that each command takes. */
+const OPTIONS: Record<string, readonly string[]> = { serve: ['config', 'port', 'idle-minutes'], allow: ['purpose', 'origin', 'until'] };
+
+function described(entries: Record<string, Entry>): string {
+  const lines = Object.entries(entries).map(([name, entry]) => `${name}: ${entry.purpose}\n  ${entry.origins.join(' ')}\n  ${isOver(entry) ? 'ended' : 'until'} ${entry.until}`);
+  return lines.join('\n') || 'No site is allowed.';
+}
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     // pnpm forwards a literal `--` to the script.
     args: process.argv.slice(2).filter((argument) => argument !== '--'),
     allowPositionals: true,
-    options: { config: { type: 'string' }, port: { type: 'string' }, 'idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } },
+    options: { config: { type: 'string' }, port: { type: 'string' }, 'idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' }, purpose: { type: 'string' }, origin: { type: 'string', multiple: true }, until: { type: 'string' } },
   });
   const [command, ...rest] = positionals;
   if (values.version) return console.log(VERSION);
   if (values.help || command === undefined) return console.log(HELP);
-  if (rest.length > 0) throw new Error(`unexpected argument: ${rest[0]}`);
-  if (command !== 'serve' && (values.config ?? values.port ?? values['idle-minutes']) !== undefined) throw new Error(`${command} takes no options`);
+  const own = OPTIONS[command] ?? [];
+  const foreign = Object.keys(values).find((option) => !own.includes(option));
+  if (foreign !== undefined) throw new Error(`${command} does not take --${foreign}`);
+  const [project, ...extra] = command === 'allow' || command === 'disallow' ? rest : [undefined, ...rest];
+  if (extra.length > 0) throw new Error(`unexpected argument: ${extra[0]}`);
   if (command === 'mcp') return startStdio();
   if (command === 'serve') return runService({ configPath: values.config, port: numberIn('--port', values.port), idleMinutes: numberIn('--idle-minutes', values['idle-minutes']) });
+  if (command === 'allow' || command === 'disallow' || command === 'allowed') {
+    if (remoteAddress()) throw new Error(`${command} only applies to the service of this machine, and VIRTUAL_WEB_USER_URL is set`);
+    if (command === 'allowed') return console.log(described(readEntries()));
+    if (project === undefined) throw new Error(`${command} needs the name of the project or plan`);
+    if (command === 'disallow') {
+      disallow(project);
+      return console.log(`${project} no longer allows any site.`);
+    }
+    return console.log(described({ [project]: allow(project, { purpose: values.purpose, origins: values.origin, until: values.until }) }));
+  }
+  if (command === 'home-router') {
+    const routes = await readRoutes();
+    const router = routerOf(routes);
+    if (router === null) throw new Error(`The connection does not go through a single router that can be identified. Turn off any VPN or exit node. The routes are:\n${routes.map(({ destination, nextHop, interface: by, mac }) => `  ${destination} by ${by}, to ${nextHop} (${mac ?? 'no MAC address'})`).join('\n')}`);
+    return console.log(`"homeRouter": "${router}"`);
+  }
   if (command === 'stop') {
     if (remoteAddress()) throw new Error('stop only applies to the service of this machine, and VIRTUAL_WEB_USER_URL is set');
     const wasRunning = (await findLocal()) !== null;

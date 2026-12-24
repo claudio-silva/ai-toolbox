@@ -97,7 +97,7 @@ Usage, settings, and permissions are in the [heavy-job-queue README](mcp/heavy-j
 
 ### virtual-web-user: a real browser for your agent
 
-[`virtual-web-user`](mcp/virtual-web-user/) is an MCP server that lets your agent operate a real Google Chrome through mouse and keyboard input. It needs Node.js and Chrome, and no configuration.
+[`virtual-web-user`](mcp/virtual-web-user/) is an MCP server that lets your agent operate a real Google Chrome through mouse and keyboard input. It needs Node.js and Chrome, and opens only the sites that you allow.
 
 - **Several steps in one call.** Open a page, fill in a form, submit it, and check the result, with compact outlines instead of HTML.
 - **Verified results.** Each action can state what should happen, and a run stops at the first step that fails, with the reason.

@@ -32,7 +32,7 @@ export async function runService({ configPath, port, idleMinutes }: ServeOptions
   const over = Promise.withResolvers<void>();
   // Before anything has started, so that nothing is left behind.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => over.resolve());
-  const { config, secrets, keysPath } = configPath === undefined ? localInstallation(port) : installationFrom(configPath, port);
+  const { config, secrets, keysPath, authorizationSecretsPath } = configPath === undefined ? localInstallation(port) : installationFrom(configPath, port);
   const service = await Service.start({ config, secrets });
   let usedAt = Date.now();
   const isIdle = () => service.sessions.active === null && service.sessions.waiting.length === 0 && service.sessions.manual === null;
@@ -61,9 +61,13 @@ export async function runService({ configPath, port, idleMinutes }: ServeOptions
   if (configPath === undefined) writePrivate(announcementPath(), { url: server.url, pid: process.pid, version: VERSION } satisfies Announcement);
   console.log(`virtual-web-user ${VERSION} is listening on ${server.url}, and for MCP on ${server.url}/mcp`);
   console.log(`The keys of the clients are in ${keysPath}`);
+  if (authorizationSecretsPath !== null) console.log(`The secrets that sign authorizations are in ${authorizationSecretsPath}`);
 
+  // Without a step in progress nothing else would notice that the time of a site has ended.
+  const watch = setInterval(() => service.gate.enforce(), 1000);
   if (idleMinutes !== undefined) void untilUnused(() => isIdle() && Date.now() - usedAt > idleMinutes * 60_000).then(over.resolve);
   await over.promise;
+  clearInterval(watch);
   if (configPath === undefined) rmSync(announcementPath(), { force: true });
   await server.close();
   await service.stop();

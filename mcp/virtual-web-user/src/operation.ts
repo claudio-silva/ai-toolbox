@@ -5,7 +5,8 @@ import type { Clock, Random } from './clock.ts';
 import type { Config, FieldConfig, FormConfig, Hidden, Identified, OperationName, Operations } from './config.ts';
 import { Controls, isBox, isChooser, isUsable, isWritable, POLL_MS, type Place } from './controls.ts';
 import type { Decision } from './decision.ts';
-import { StopError } from './errors.ts';
+import { messagesIn, showsAccount } from './conversation.ts';
+import { StopError, UNREADY } from './errors.ts';
 import { stoppedAt } from './executor.ts';
 import type { Upload } from './files.ts';
 import type { Gate } from './gate.ts';
@@ -13,11 +14,11 @@ import type { Hand } from './hand.ts';
 import { typingMs } from './input/typing.ts';
 import type { WriteRecord } from './journal.ts';
 import { formNumber, formState } from './page/form.ts';
-import { ancestors, descendants, linkUrl, textOf, valueOf, type DomNode, type Page, type PageNode } from './page/model.ts';
+import { descendants, isInside, linkUrl, textOf, valueOf, type DomNode, type Page, type PageNode } from './page/model.ts';
 import { activatedBy, addressIn, linkIn, opensTab, submissionOf } from './page/native.ts';
 import { addressMatches, objectIn, pathMatches } from './page/pattern.ts';
 import { called, findAll, findOne, mayBeUnread, parseSelector, UNREAD, type Target } from './page/target.ts';
-import { centsOf, normalize, quoted, sameText } from './page/text.ts';
+import { centsOf, collapse, normalize, quoted, sameText } from './page/text.ts';
 import type { RunResult } from './result.ts';
 import { withoutHash, type Session } from './session.ts';
 import type { EffectState, Store } from './store.ts';
@@ -79,11 +80,7 @@ const PROOF_PAGES = { publish: 3, edit: 3, withdraw: 1, message: 2 } as const;
 /** A publication that finds more new listings than these cannot tell which one is its own. */
 const MAX_CANDIDATES = 3;
 
-/** While a page is still being built. */
-const UNREADY: ReadonlySet<string> = new Set(['not_found', 'ambiguous', 'unsupported', 'expect_failed']);
-
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
-const collapse = (text: string) => text.normalize('NFC').replace(/\s+/gu, ' ').trim();
 
 /** The form in which two values of a field are compared, or null when it is not a value of that kind. */
 export function canonical(as: FieldConfig['as'], value: string): string | null {
@@ -125,7 +122,6 @@ function linkOf(control: DomNode | null): string | null {
   const link = control && linkIn(control);
   return !link || withoutHash(link.address) === withoutHash(control.document.url) ? null : link.address;
 }
-const isInside = (node: PageNode, container: PageNode) => node === container || [...ancestors(node)].includes(container);
 
 const unproved = (detail: string) => new StopError('unknown_outcome', detail);
 
@@ -745,8 +741,7 @@ export class Operation {
   }
 
   private signedIn(page: Page): void {
-    const { at: where, is } = this.declared.account;
-    if (!sameText(textOf(this.one(page, where)), is)) throw this.refuse('the page shows another account');
+    if (!showsAccount(page, this.declared.account, this.session.references)) throw this.refuse('the page shows another account');
   }
 
   private async openEntry(step: string, entry: string): Promise<void> {
@@ -855,15 +850,7 @@ export class Operation {
   }
 
   private messages(page: Page): Message[] {
-    const { item, id, own, text } = this.declared.message!;
-    const mine = this.all(page, own);
-    const messages = this.all(page, item).map((node): Message => {
-      const key = node.dom?.attributes[id];
-      if (!key) throw new StopError('unsupported', 'a message of the conversation has no identifier');
-      return { id: key, isOwn: mine.includes(node), text: collapse(textOf(this.one(page, text, node))) };
-    });
-    if (new Set(messages.map((message) => message.id)).size !== messages.length) throw new StopError('ambiguous', 'there are repeated messages in the conversation');
-    return messages;
+    return messagesIn(page, this.declared.message!, this.session.references).map(({ id, isOwn, text }) => ({ id, isOwn, text: collapse(textOf(text)) }));
   }
 
   // Elements

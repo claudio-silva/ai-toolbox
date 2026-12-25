@@ -39348,6 +39348,7 @@ var TEXTUAL = /* @__PURE__ */ new Set(["StaticText", "InlineTextBox", "LabelText
 function normalize(text) {
   return text.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/\s+/gu, " ").trim();
 }
+var collapse = (text) => text.normalize("NFC").replace(/\s+/gu, " ").trim();
 function sameText(a, b) {
   return normalize(a) === normalize(b);
 }
@@ -39416,6 +39417,8 @@ function buildDom(document2, strings, into, around) {
       checked: false,
       selected: false,
       opacity: 1,
+      display: null,
+      keepsBreaks: false,
       secret: null
     };
   });
@@ -39437,8 +39440,10 @@ function buildDom(document2, strings, into, around) {
     const node2 = built[at];
     const [x = 0, y = 0, width = 0, height = 0] = layout.bounds[i] ?? [];
     if (!node2 || node2.box) continue;
-    const [visibility, overflow, opacity] = (layout.styles[i] ?? []).map(string4);
+    const [visibility, overflow, opacity, display = "", collapsing = ""] = (layout.styles[i] ?? []).map(string4);
     if (opacity) node2.opacity = Number(opacity);
+    node2.display = display;
+    node2.keepsBreaks = ["preserve", "preserve-breaks", "break-spaces"].includes(collapsing);
     node2.visible = visibility === void 0 || visibility === "" || visibility === "visible";
     if (width > 0 && height > 0) node2.box = { x, y, width, height };
     const scroll = layout.scrollRects?.[i]?.[3] ?? 0;
@@ -39613,6 +39618,7 @@ function* descendants(node2) {
     yield* descendants(child);
   }
 }
+var isInside = (node2, container) => node2 === container || [...ancestors(node2)].includes(container);
 function* ancestors(node2) {
   for (let current = node2.parent; current; current = current.parent) yield current;
 }
@@ -39628,6 +39634,32 @@ function renderedText(dom, separator) {
 function textOf(node2) {
   if (node2.dom) return renderedText(node2.dom, " ").replace(/\s+/gu, " ").trim();
   return node2.name;
+}
+var BLOCKS = /* @__PURE__ */ new Set(["block", "flow-root", "flex", "grid", "list-item", "table", "table-row"]);
+function linesOf(node2) {
+  if (!node2.dom) return node2.name;
+  let text = "";
+  const newLine = () => {
+    if (text !== "" && !text.endsWith("\n")) text += "\n";
+  };
+  const visit2 = (at) => {
+    if (at.tag === "#TEXT") {
+      if (!at.box || !at.visible) return;
+      const shown3 = at.keepsBreaks ? at.text.replace(/\r\n?/g, "\n") : at.text.replace(/\s+/gu, " ");
+      text += text.endsWith("\n") && !at.keepsBreaks ? shown3.trimStart() : shown3;
+      return;
+    }
+    if (at.tag === "BR") {
+      if (at.display !== null) text += "\n";
+      return;
+    }
+    const isBlock = at !== node2.dom && BLOCKS.has(at.display ?? "");
+    if (isBlock) newLine();
+    for (const child of at.children) visit2(child);
+    if (isBlock) newLine();
+  };
+  visit2(node2.dom);
+  return text;
 }
 function hasText(node2, text) {
   if (!node2.dom) return normalize(node2.name) === normalize(text);
@@ -39655,6 +39687,7 @@ function linkUrl(node2) {
 }
 
 // src/errors.ts
+var UNREADY = /* @__PURE__ */ new Set(["not_found", "ambiguous", "unsupported", "expect_failed"]);
 var StopError = class extends Error {
   reason;
   info;
@@ -40471,6 +40504,7 @@ var verbs = {
     maxTokens: v.maxTokens,
     as: v.as ?? null
   })),
+  messages: external_exports.union([external_exports.literal(true).transform(() => ({ as: void 0 })), external_exports.strictObject({ as })]).transform((v) => ({ verb: "messages", as: v.as ?? null })),
   find: external_exports.union([external_exports.strictObject({ target: target2, as }), target2.transform((t) => ({ target: t, as: void 0 }))]).transform((v) => ({ verb: "find", target: v.target, as: v.as ?? null })),
   shot: external_exports.union([
     external_exports.union([external_exports.literal(true), external_exports.literal("window")]).transform(() => ({})),
@@ -41779,7 +41813,7 @@ function createMcpHandler(factory, options = {}) {
 }
 
 // src/version.ts
-var VERSION2 = "0.3.2";
+var VERSION2 = "0.3.3";
 
 // src/mcp/adapter.ts
 var NotSent = class extends Error {
@@ -45578,7 +45612,7 @@ function extensionsIn(profileDir) {
 }
 
 // src/protocol.ts
-var SNAPSHOT_STYLES = ["visibility", "overflow-y", "opacity"];
+var SNAPSHOT_STYLES = ["visibility", "overflow-y", "opacity", "display", "white-space-collapse"];
 
 // src/chrome/reader.ts
 async function orNull(work) {
@@ -45924,7 +45958,7 @@ function pointIn({ x, y, width, height }, random) {
   const spread = () => 0.5 + (random() + random() + random() - 1.5) * 0.2;
   return { x: Math.round(x + width * spread()), y: Math.round(y + height * spread()) };
 }
-function isInside(point2, { x, y, width, height }) {
+function isInside2(point2, { x, y, width, height }) {
   return point2.x >= x && point2.x <= x + width && point2.y >= y && point2.y <= y + height;
 }
 
@@ -46022,7 +46056,7 @@ var Hand = class {
     const away = between(this.random, [30, 60]);
     const [middleX, middleY] = [x + width / 2, y + height / 2];
     const distance = (point2) => Math.hypot(point2.x - from.x, point2.y - from.y);
-    const sides = [{ x: x - away, y: middleY }, { x: x + width + away, y: middleY }, { x: middleX, y: y - away }, { x: middleX, y: y + height + away }].map((point2) => ({ x: Math.round(point2.x), y: Math.round(point2.y) })).filter((point2) => isInside(point2, { x: 1, y: 1, width: visible.width - 2, height: visible.height - 2 })).toSorted((a, b) => distance(b) - distance(a));
+    const sides = [{ x: x - away, y: middleY }, { x: x + width + away, y: middleY }, { x: middleX, y: y - away }, { x: middleX, y: y + height + away }].map((point2) => ({ x: Math.round(point2.x), y: Math.round(point2.y) })).filter((point2) => isInside2(point2, { x: 1, y: 1, width: visible.width - 2, height: visible.height - 2 })).toSorted((a, b) => distance(b) - distance(a));
     for (const side of sides) {
       await this.moveTo(side);
       const [hit, subtree] = await Promise.all([this.eyes.hit(covered), this.eyes.subtree(node2.id)]);
@@ -46220,7 +46254,7 @@ var Hand = class {
     if (live?.disabled) return new StopError("unsupported", `${called(node2)} is disabled`);
     await this.driver.confirm(this.context, point2);
     const box = await this.eyes.box(node2.id);
-    if (!box || !isInside(point2, box)) return "moved";
+    if (!box || !isInside2(point2, box)) return "moved";
     const hit = await this.eyes.hit(point2);
     if (hit === null || !subtree.has(hit)) {
       const cover2 = hit === null ? null : await this.eyes.element(hit);
@@ -46260,7 +46294,7 @@ var Hand = class {
         if (outer) area = intersect(area, outer);
       }
       const middle = Math.min(Math.max(box.y + box.height / 2, area.y + 1), area.y + area.height - 1);
-      const visible = fits2(box, area) || box.height > area.height && isInside({ x: box.x + box.width / 2, y: middle }, box) && isInside({ x: box.x + box.width / 2, y: middle }, area);
+      const visible = fits2(box, area) || box.height > area.height && isInside2({ x: box.x + box.width / 2, y: middle }, box) && isInside2({ x: box.x + box.width / 2, y: middle }, area);
       if (stuck) {
         if (visible) return;
         throw new StopError("unsupported", "the page could not be scrolled to the element");
@@ -46291,8 +46325,8 @@ var Hand = class {
   async leaveScrollable(page, viewport) {
     const at = await this.driver.position();
     const inner = [...page.dom.values()].filter((dom) => dom.scrollable && dom.box && dom.tag !== "HTML" && dom.tag !== "BODY").map((dom) => onScreen(dom.box, viewport));
-    const free = (point2) => !inner.some((box) => isInside(point2, box));
-    if (at && isInside(at, { x: 0, y: 0, width: viewport.width - 1, height: viewport.height - 1 }) && free(at)) return;
+    const free = (point2) => !inner.some((box) => isInside2(point2, box));
+    if (at && isInside2(at, { x: 0, y: 0, width: viewport.width - 1, height: viewport.height - 1 }) && free(at)) return;
     for (let attempt = 0; attempt < 20; attempt += 1) {
       const point2 = { x: Math.round(between(this.random, [0.1, 0.9]) * viewport.width), y: Math.round(between(this.random, [0.2, 0.8]) * viewport.height) };
       if (!free(point2)) continue;
@@ -46980,9 +47014,9 @@ var Gate = class {
     const { page } = last;
     const { viewport } = page;
     const controls = page.nodes.filter((node2) => ACTIONABLE.has(node2.role) && node2.dom?.box).map((node2) => onScreen(node2.dom.box, viewport));
-    const free = (point2) => point2.x > 2 && point2.y > 2 && point2.x < viewport.width - 2 && point2.y < viewport.height - 2 && !controls.some((box) => isInside(point2, box));
+    const free = (point2) => point2.x > 2 && point2.y > 2 && point2.x < viewport.width - 2 && point2.y < viewport.height - 2 && !controls.some((box) => isInside2(point2, box));
     const known = await this.driver.position();
-    const isInPage = known !== null && isInside(known, { x: 0, y: 0, width: viewport.width, height: viewport.height });
+    const isInPage = known !== null && isInside2(known, { x: 0, y: 0, width: viewport.width, height: viewport.height });
     const from = isInPage ? known : { x: Math.round(viewport.width * between(this.random, [0.2, 0.8])), y: Math.round(viewport.height * between(this.random, [0.2, 0.8])) };
     for (let attempt = 0; attempt < 12; attempt += 1) {
       const angle = this.random() * 2 * Math.PI;
@@ -48283,6 +48317,50 @@ function isChooser(node2) {
   return node2.role === "combobox" || node2.role === "button" && node2.states.hasPopup === "listbox";
 }
 
+// src/conversation.ts
+var MAX_MESSAGES = 100;
+var MAX_TEXT = 4e3;
+var MAX_ID = 200;
+var targetOf2 = (target4) => [parseSelector(target4)];
+function messagesIn(page, { item, id: id3, own: own2, text }, references) {
+  const all = (target4) => {
+    if (mayBeUnread(page, targetOf2(target4), references)) throw new StopError("unsupported", UNREAD);
+    return findAll(page, targetOf2(target4), references);
+  };
+  const mine = all(own2);
+  const messages = all(item).map((node2) => {
+    const key2 = node2.dom?.attributes[id3];
+    if (!key2) throw new StopError("unsupported", "a message of the conversation has no identifier");
+    return { id: key2, isOwn: mine.includes(node2), text: findOne(page, targetOf2(text), references, (inner) => isInside(inner, node2)) };
+  });
+  if (new Set(messages.map((message) => message.id)).size !== messages.length) throw new StopError("ambiguous", "there are repeated messages in the conversation");
+  return messages;
+}
+function showsAccount(page, { at, is }, references) {
+  return sameText(textOf(findOne(page, targetOf2(at), references)), is);
+}
+var conversationCss = ({ at }, { object: object2, item, own: own2, text }) => [at, object2.at, item, own2, text].flatMap((target4) => cssOf(targetOf2(target4)));
+function readConversation(page, declared2, references) {
+  const object2 = objectShown(page, declared2.object, references);
+  const all = messagesIn(page, declared2, references);
+  if (all.length === 0) throw new StopError("expect_failed", "the page shows no messages");
+  const last = all.slice(-MAX_MESSAGES);
+  const messages = last.map(({ id: id3, isOwn: isOwn2, text }) => {
+    if (id3.length > MAX_ID) throw new StopError("unsupported", "the identifier of a message is too long for an authorization");
+    const whole = linesOf(text).split("\n").map((line2) => withoutReferences(line2.replace(/\s+/gu, " ").trim())).join("\n").trim();
+    const cut = whole.length > MAX_TEXT;
+    return { id: id3, own: isOwn2, text: cut ? whole.slice(0, MAX_TEXT).replace(/[\uD800-\uDBFF]$/, "") : whole, cut };
+  });
+  return { object: object2, omitted: all.length - last.length, messages };
+}
+function objectShown(page, { at, is }, references) {
+  const shown3 = collapse(textOf(findOne(page, targetOf2(at), references)));
+  const [before = "", after = ""] = is.split("{object}");
+  const object2 = shown3.slice(before.length, shown3.length - after.length);
+  if (object2 === "" || before + object2 + after !== shown3) throw new StopError("expect_failed", "the page does not identify the conversation");
+  return object2;
+}
+
 // src/page/condition.ts
 function cssInCondition(condition2) {
   if ("visible" in condition2) return cssOf(condition2.visible);
@@ -48447,6 +48525,8 @@ var Executor = class {
         return this.require(step.condition, step.timeoutMs);
       case "look":
         return this.look(step);
+      case "messages":
+        return this.messages(step, path);
       case "find": {
         const page = await this.gate.read(this.session, cssOf(step.target));
         this.data[step.as ?? path] = search(page, step.target, this.session.references);
@@ -48592,6 +48672,25 @@ var Executor = class {
     const scope = step.scope ? findOne(page, step.scope, session.references) : void 0;
     this.data[step.as ?? this.controls.path] = outline(page, session.references, { scope, onlyInteractive: step.onlyInteractive, maxTokens: step.maxTokens });
   }
+  /** The conversation of the page, only through what the declaration of the site names. */
+  async messages(step, path) {
+    const { session, gate, clock } = this;
+    const { account: account2, message } = session.site.operations ?? {};
+    if (!account2 || !message) throw new StopError("unsupported", "messages needs a strict site that declares the operation message");
+    const css = conversationCss(account2, message);
+    const deadline = clock.now() + step.timeoutMs;
+    for (; ; ) {
+      const page = await gate.read(session, css);
+      try {
+        if (!showsAccount(page, account2, session.references)) throw gate.refuse(session, "forbidden", "account", "the page shows another account");
+        this.data[step.as ?? path] = readConversation(page, message, session.references);
+        return;
+      } catch (error62) {
+        if (!(error62 instanceof StopError) || !UNREADY.has(error62.reason) || clock.now() >= deadline) throw error62;
+      }
+      await gate.idle(session, POLL_MS);
+    }
+  }
   // Conditions
   async require(condition2, timeoutMs) {
     const { ok, unknown: unknown2, observed } = await this.until(condition2, timeoutMs);
@@ -48688,9 +48787,7 @@ var UPLOAD_MS = 6e4;
 var PAGE_MS = 15e3;
 var PROOF_PAGES = { publish: 3, edit: 3, withdraw: 1, message: 2 };
 var MAX_CANDIDATES = 3;
-var UNREADY = /* @__PURE__ */ new Set(["not_found", "ambiguous", "unsupported", "expect_failed"]);
 var digest2 = (text) => (0, import_node_crypto9.createHash)("sha256").update(text).digest("hex");
-var collapse = (text) => text.normalize("NFC").replace(/\s+/gu, " ").trim();
 function canonical(as2, value) {
   if (as2 === "decimal") return centsOf(value)?.toString() ?? null;
   if (as2 === "choice") return normalize(value);
@@ -48715,7 +48812,6 @@ function linkOf2(control2) {
   const link = control2 && linkIn(control2);
   return !link || withoutHash3(link.address) === withoutHash3(control2.document.url) ? null : link.address;
 }
-var isInside2 = (node2, container) => node2 === container || [...ancestors(node2)].includes(container);
 var unproved = (detail) => new StopError("unknown_outcome", detail);
 var Operation = class {
   gate;
@@ -49267,8 +49363,7 @@ var Operation = class {
     }
   }
   signedIn(page) {
-    const { at: where, is } = this.declared.account;
-    if (!sameText(textOf(this.one(page, where)), is)) throw this.refuse("the page shows another account");
+    if (!showsAccount(page, this.declared.account, this.session.references)) throw this.refuse("the page shows another account");
   }
   async openEntry(step, entry2) {
     const { site: site3 } = this.session;
@@ -49366,15 +49461,7 @@ var Operation = class {
     return { page, messages: value };
   }
   messages(page) {
-    const { item, id: id3, own: own2, text } = this.declared.message;
-    const mine = this.all(page, own2);
-    const messages = this.all(page, item).map((node2) => {
-      const key2 = node2.dom?.attributes[id3];
-      if (!key2) throw new StopError("unsupported", "a message of the conversation has no identifier");
-      return { id: key2, isOwn: mine.includes(node2), text: collapse(textOf(this.one(page, text, node2))) };
-    });
-    if (new Set(messages.map((message) => message.id)).size !== messages.length) throw new StopError("ambiguous", "there are repeated messages in the conversation");
-    return messages;
+    return messagesIn(page, this.declared.message, this.session.references).map(({ id: id3, isOwn: isOwn2, text }) => ({ id: id3, isOwn: isOwn2, text: collapse(textOf(text)) }));
   }
   // Elements
   targetOf(target4) {
@@ -49384,10 +49471,10 @@ var Operation = class {
   all(page, target4, container = null) {
     const wanted = this.targetOf(target4);
     if (mayBeUnread(page, wanted, this.session.references)) throw new StopError("unsupported", UNREAD);
-    return findAll(page, wanted, this.session.references).filter((node2) => !container || isInside2(node2, container));
+    return findAll(page, wanted, this.session.references).filter((node2) => !container || isInside(node2, container));
   }
   one(page, target4, container = null, accepts = () => true) {
-    return findOne(page, this.targetOf(target4), this.session.references, (node2) => (!container || isInside2(node2, container)) && accepts(node2));
+    return findOne(page, this.targetOf(target4), this.session.references, (node2) => (!container || isInside(node2, container)) && accepts(node2));
   }
   field(page, { at: where, as: as2 }) {
     return this.one(page, where, null, as2 === "choice" ? isChooser : as2 === "check" ? isBox : isWritable);

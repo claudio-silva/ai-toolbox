@@ -31,6 +31,10 @@ export interface DomNode {
   selected: boolean;
   /** How much of it shows, from 0 to 1, with everything around it. */
   opacity: number;
+  /** Its CSS `display`, or null when nothing is laid out. */
+  display: string | null;
+  /** Line breaks inside its text are shown as such, and not as spaces. */
+  keepsBreaks: boolean;
   /** A password, a code or a card: what it holds is removed while the model is built, so nothing can use or show it. */
   secret: { filled: boolean } | null;
 }
@@ -91,6 +95,8 @@ function buildDom(document: DocumentSnapshot, strings: string[], into: Map<numbe
       checked: false,
       selected: false,
       opacity: 1,
+      display: null,
+      keepsBreaks: false,
       secret: null,
     };
   });
@@ -113,8 +119,10 @@ function buildDom(document: DocumentSnapshot, strings: string[], into: Map<numbe
     const [x = 0, y = 0, width = 0, height = 0] = layout.bounds[i] ?? [];
     // An element may have several boxes; the first one with an area is enough to know that it is shown.
     if (!node || node.box) continue;
-    const [visibility, overflow, opacity] = (layout.styles[i] ?? []).map(string);
+    const [visibility, overflow, opacity, display = '', collapsing = ''] = (layout.styles[i] ?? []).map(string);
     if (opacity) node.opacity = Number(opacity);
+    node.display = display;
+    node.keepsBreaks = ['preserve', 'preserve-breaks', 'break-spaces'].includes(collapsing);
     node.visible = visibility === undefined || visibility === '' || visibility === 'visible';
     if (width > 0 && height > 0) node.box = { x, y, width, height };
     const scroll = layout.scrollRects?.[i]?.[3] ?? 0;
@@ -329,6 +337,8 @@ export function* descendants(node: PageNode): Generator<PageNode> {
   }
 }
 
+export const isInside = (node: PageNode, container: PageNode): boolean => node === container || [...ancestors(node)].includes(container);
+
 export function* ancestors(node: PageNode): Generator<PageNode> {
   for (let current = node.parent; current; current = current.parent) yield current;
 }
@@ -348,6 +358,37 @@ function renderedText(dom: DomNode, separator: string): string {
 export function textOf(node: PageNode): string {
   if (node.dom) return renderedText(node.dom, ' ').replace(/\s+/gu, ' ').trim();
   return node.name;
+}
+
+/** What starts and ends a line. */
+const BLOCKS = new Set(['block', 'flow-root', 'flex', 'grid', 'list-item', 'table', 'table-row']);
+
+/** The visible text of an element, with the line breaks that a person sees, except those of lines that are too long. */
+export function linesOf(node: PageNode): string {
+  if (!node.dom) return node.name;
+  let text = '';
+  const newLine = () => {
+    if (text !== '' && !text.endsWith('\n')) text += '\n';
+  };
+  const visit = (at: DomNode) => {
+    if (at.tag === '#TEXT') {
+      if (!at.box || !at.visible) return;
+      const shown = at.keepsBreaks ? at.text.replace(/\r\n?/g, '\n') : at.text.replace(/\s+/gu, ' ');
+      // Spaces that start a line are not shown.
+      text += text.endsWith('\n') && !at.keepsBreaks ? shown.trimStart() : shown;
+      return;
+    }
+    if (at.tag === 'BR') {
+      if (at.display !== null) text += '\n';
+      return;
+    }
+    const isBlock = at !== node.dom && BLOCKS.has(at.display ?? '');
+    if (isBlock) newLine();
+    for (const child of at.children) visit(child);
+    if (isBlock) newLine();
+  };
+  visit(node.dom);
+  return text;
 }
 
 /** Whether the visible text of an element is exactly this one. Inline and block children are not told apart, so both readings count. */

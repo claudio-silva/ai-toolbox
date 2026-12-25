@@ -3,6 +3,9 @@ export function normalize(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/gu, ' ').trim();
 }
 
+/** Comparison form of a content: only spacing does not matter. */
+export const collapse = (text: string): string => text.normalize('NFC').replace(/\s+/gu, ' ').trim();
+
 export function sameText(a: string, b: string): boolean {
   return normalize(a) === normalize(b);
 }

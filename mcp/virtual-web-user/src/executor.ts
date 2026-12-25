@@ -1,8 +1,9 @@
 import { between, type Clock, type Random } from './clock.ts';
 import { classify, refuseAddress, refuseMode } from './classify.ts';
 import { Controls, isUsable, placeOf, POLL_MS, type Place } from './controls.ts';
+import { conversationCss, readConversation, showsAccount } from './conversation.ts';
 import type { Decision } from './decision.ts';
-import { StopError } from './errors.ts';
+import { StopError, UNREADY } from './errors.ts';
 import type { Upload } from './files.ts';
 import { addressFrom, classifyGeneral, whyNot } from './general.ts';
 import type { Gate } from './gate.ts';
@@ -130,6 +131,8 @@ export class Executor {
         return this.require(step.condition, step.timeoutMs);
       case 'look':
         return this.look(step);
+      case 'messages':
+        return this.messages(step, path);
       case 'find': {
         const page = await this.gate.read(this.session, cssOf(step.target));
         this.data[step.as ?? path] = search(page, step.target, this.session.references);
@@ -289,6 +292,26 @@ export class Executor {
     const page = await this.gate.read(session, step.scope ? cssOf(step.scope) : []);
     const scope = step.scope ? findOne(page, step.scope, session.references) : undefined;
     this.data[step.as ?? this.controls.path] = outline(page, session.references, { scope, onlyInteractive: step.onlyInteractive, maxTokens: step.maxTokens });
+  }
+
+  /** The conversation of the page, only through what the declaration of the site names. */
+  private async messages(step: StepOf<'messages'>, path: string): Promise<void> {
+    const { session, gate, clock } = this;
+    const { account, message } = session.site.operations ?? {};
+    if (!account || !message) throw new StopError('unsupported', 'messages needs a strict site that declares the operation message');
+    const css = conversationCss(account, message);
+    const deadline = clock.now() + step.timeoutMs;
+    for (;;) {
+      const page = await gate.read(session, css);
+      try {
+        if (!showsAccount(page, account, session.references)) throw gate.refuse(session, 'forbidden', 'account', 'the page shows another account');
+        this.data[step.as ?? path] = readConversation(page, message, session.references);
+        return;
+      } catch (error) {
+        if (!(error instanceof StopError) || !UNREADY.has(error.reason) || clock.now() >= deadline) throw error;
+      }
+      await gate.idle(session, POLL_MS);
+    }
   }
 
   // Conditions

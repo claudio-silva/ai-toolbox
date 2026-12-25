@@ -54,7 +54,7 @@ export interface Snapshot {
   strings: string[];
 }
 
-export const SNAPSHOT_STYLES = ['visibility', 'overflow-y', 'opacity'] as const;
+export const SNAPSHOT_STYLES = ['visibility', 'overflow-y', 'opacity', 'display', 'white-space-collapse'] as const;
 
 export interface Viewport {
   /** Offset of the visible area in the document, in CSS pixels. */

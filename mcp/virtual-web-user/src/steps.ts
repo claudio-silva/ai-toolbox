@@ -36,6 +36,7 @@ export type Step = Common &
     | { verb: 'wait'; condition: Condition }
     | { verb: 'back' }
     | { verb: 'look'; scope: Target | null; onlyInteractive: boolean; maxTokens: number | undefined; as: string | null }
+    | { verb: 'messages'; as: string | null }
     | { verb: 'find'; target: Target; as: string | null }
     | { verb: 'shot'; target: Target | null; as: string | null }
     | { verb: 'expect'; condition: Condition }
@@ -117,6 +118,7 @@ const verbs = {
       maxTokens: v.maxTokens,
       as: v.as ?? null,
     })),
+  messages: z.union([z.literal(true).transform(() => ({ as: undefined })), z.strictObject({ as })]).transform((v) => ({ verb: 'messages' as const, as: v.as ?? null })),
   find: z
     .union([z.strictObject({ target, as }), target.transform((t) => ({ target: t, as: undefined }))])
     .transform((v) => ({ verb: 'find' as const, target: v.target, as: v.as ?? null })),

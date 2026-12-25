@@ -22,6 +22,9 @@ export type StopReason =
   | 'site_not_allowed'
   | 'unclassified';
 
+/** Reasons that may only mean that a page is still being built. */
+export const UNREADY: ReadonlySet<StopReason> = new Set(['not_found', 'ambiguous', 'unsupported', 'expect_failed']);
+
 export interface StopInfo {
   /** Human-readable; it may quote the page, so it is never written to the action log. */
   detail?: string;

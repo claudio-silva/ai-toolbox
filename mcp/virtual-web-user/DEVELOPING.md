@@ -55,6 +55,7 @@ flowchart LR
 | `src/chrome/` | The DevTools Protocol, including the closed list of methods in `methods.ts` |
 | `src/home-router.ts` | The router through which Windows reaches the internet, for strict sites |
 | `src/operation.ts`, `src/classify.ts`, `src/governor.ts` | The strict policy: declared operations, what a free step may do, and the limits |
+| `src/conversation.ts` | The messages of a conversation, for the step `messages` and the operation `message` |
 | `src/page/` | The model of a page, targets, and conditions |
 | `src/general.ts`, `src/general-governor.ts`, `src/chrome/fence.ts` | The general policy |
 | `src/journal.ts`, `src/store.ts` | The action log and the database |
@@ -212,6 +213,8 @@ The destination of a link or a form is the address that the browser will use: `a
 | `hidden` | The hidden fields of the form: each one repeats a visible field or contains `{object}`. `{ "unverified": true }` accepts any value, and therefore removes the protection against acting on another object. |
 | `spends` | The kind of limit that a change of the field uses. Every `decimal` field needs it. A price must be declared as `decimal`, because a price declared as `text` is not detected. |
 | `savesOnlyWhenSubmitted` | A statement by the author of the declaration that the site saves nothing before the submission. |
+
+The step `messages` reads the open conversation with the same declaration, and with the same function (`messagesIn`) that the operation `message` uses to compare `lastMessage`, so an identifier has the same meaning in both. The step fails, instead of returning an empty list, when the page shows no messages, does not identify the conversation, or shows another account. The line breaks come from `<br>`, from the CSS `display` of each element, and from `white-space-collapse`, which are part of every reading of a page. The declaration does not describe the list of conversations, so whether one is unread is not returned. The description of the MCP tools does not mention this step, because it is at its size limit. `test/conversation.test.ts` verifies the reading and the answer with the simulated marketplace, on Linux.
 
 Accessory buttons (`dismiss` and `edit.open`) are refused if they submit a form or lead to an undeclared address. Entries cannot have a fragment, because opening one may not load a new document.
 
